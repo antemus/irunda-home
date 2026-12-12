@@ -39,6 +39,11 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/market/apt" className="hover:text-white transition-colors">
+                  울산 아파트 실거래가
+                </Link>
+              </li>
+              <li>
                 <Link href="/submit" className="hover:text-white transition-colors">
                   내 매물 내놓기/구하기
                 </Link>

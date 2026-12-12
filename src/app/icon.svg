@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="irundaBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="55%" stop-color="#0369a1" />
+      <stop offset="100%" stop-color="#3730a3" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#irundaBg)" />
+  <path
+    d="M17 48V22C17 20.3431 18.3431 19 20 19H33C34.6569 19 36 20.3431 36 22V48"
+    stroke="#ffffff"
+    stroke-width="3.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M36 30H44C45.6569 30 47 31.3431 47 33V48"
+    stroke="#ffffff"
+    stroke-width="3.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path d="M13 48H51" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" />
+  <rect x="22" y="25" width="4" height="4" rx="1" fill="#ffffff" />
+  <rect x="28" y="25" width="4" height="4" rx="1" fill="#ffffff" />
+  <rect x="22" y="33" width="4" height="4" rx="1" fill="#ffffff" />
+  <rect x="28" y="33" width="4" height="4" rx="1" fill="#ffffff" />
+  <rect x="24.5" y="41" width="4" height="7" rx="1" fill="#fbbf24" />
+  <rect x="39.5" y="36" width="3.5" height="3.5" rx="0.8" fill="#ffffff" />
+  <rect x="39.5" y="42" width="3.5" height="3.5" rx="0.8" fill="#ffffff" />
+</svg>

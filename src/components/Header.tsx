@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { MapPin, Phone, MessageSquare, Menu, X, Building2, UserCheck, FileText, Sparkles } from 'lucide-react';
+import { MapPin, Phone, MessageSquare, Menu, X, Building2, UserCheck, FileText, TrendingUp } from 'lucide-react';
 import QuickInquiryModal from './QuickInquiryModal';
 
 export default function Header() {
@@ -37,54 +37,61 @@ export default function Header() {
             </Link>
 
             {/* Desktop Navigation */}
-            <nav className="hidden md:flex items-center gap-1.5 lg:gap-3">
+            <nav className="hidden md:flex items-center gap-1 lg:gap-1.5 xl:gap-2.5">
               <Link
                 href="/map"
-                className="px-4 py-2 rounded-xl text-sm font-extrabold text-sky-700 bg-sky-50 hover:bg-sky-100/80 transition-all flex items-center gap-2 border border-sky-200/80 shadow-sm"
+                className="px-3 xl:px-4 py-2 rounded-xl text-xs xl:text-sm font-extrabold text-sky-700 bg-sky-50 hover:bg-sky-100/80 transition-all flex items-center gap-1.5 border border-sky-200/80 shadow-sm whitespace-nowrap"
               >
-                <MapPin className="w-4 h-4 text-sky-600" />
+                <MapPin className="w-4 h-4 text-sky-600 shrink-0" />
                 지도 매물 탐색
               </Link>
               <Link
-                href="/submit"
-                className="px-4 py-2 rounded-xl text-sm font-extrabold text-slate-700 hover:text-slate-950 hover:bg-slate-100/80 transition-all flex items-center gap-2"
+                href="/market/apt"
+                className="px-3 xl:px-4 py-2 rounded-xl text-xs xl:text-sm font-extrabold text-slate-700 hover:text-slate-950 hover:bg-slate-100/80 transition-all flex items-center gap-1.5 whitespace-nowrap"
               >
-                <FileText className="w-4 h-4 text-amber-500" />
+                <TrendingUp className="w-4 h-4 text-indigo-500 shrink-0" />
+                <span><span className="hidden xl:inline">아파트 </span>실거래가</span>
+              </Link>
+              <Link
+                href="/submit"
+                className="px-3 xl:px-4 py-2 rounded-xl text-xs xl:text-sm font-extrabold text-slate-700 hover:text-slate-950 hover:bg-slate-100/80 transition-all flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <FileText className="w-4 h-4 text-amber-500 shrink-0" />
                 매물 내놓기/구하기
               </Link>
               <Link
                 href="/about"
-                className="px-4 py-2 rounded-xl text-sm font-extrabold text-slate-700 hover:text-slate-950 hover:bg-slate-100/80 transition-all flex items-center gap-2"
+                className="px-3 xl:px-4 py-2 rounded-xl text-xs xl:text-sm font-extrabold text-slate-700 hover:text-slate-950 hover:bg-slate-100/80 transition-all flex items-center gap-1.5 whitespace-nowrap"
               >
-                <UserCheck className="w-4 h-4 text-emerald-500" />
+                <UserCheck className="w-4 h-4 text-emerald-500 shrink-0" />
                 소장 소개
               </Link>
             </nav>
 
             {/* CTA Buttons */}
-            <div className="hidden lg:flex items-center gap-2.5">
+            <div className="hidden lg:flex items-center gap-2 xl:gap-2.5">
               <a
                 href={kakaoChatUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3.5 py-2.5 rounded-xl bg-[#FEE500] hover:bg-[#FDD835] text-slate-950 font-extrabold text-sm shadow-sm transition-all flex items-center gap-1.5 hover:scale-105"
+                className="px-3 xl:px-3.5 py-2.5 rounded-xl bg-[#FEE500] hover:bg-[#FDD835] text-slate-950 font-extrabold text-xs xl:text-sm shadow-sm transition-all flex items-center gap-1.5 hover:scale-105 whitespace-nowrap"
                 title="카카오톡 1:1 오픈채팅 문의"
               >
-                <MessageSquare className="w-4 h-4 fill-slate-950 text-slate-950" />
+                <MessageSquare className="w-4 h-4 fill-slate-950 text-slate-950 shrink-0" />
                 카톡 1:1 문의
               </a>
               <button
                 onClick={() => setIsInquiryModalOpen(true)}
-                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm transition-all flex items-center gap-2 border border-slate-200"
+                className="px-3 xl:px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs xl:text-sm transition-all flex items-center gap-1.5 border border-slate-200 whitespace-nowrap"
               >
-                <MessageSquare className="w-4 h-4 text-sky-600" />
+                <MessageSquare className="w-4 h-4 text-sky-600 shrink-0" />
                 빠른 문의
               </button>
               <a
                 href="tel:010-2772-1719"
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-extrabold text-sm shadow-md shadow-sky-600/25 transition-all flex items-center gap-2 hover:scale-105"
+                className="px-3.5 xl:px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-extrabold text-xs xl:text-sm shadow-md shadow-sky-600/25 transition-all flex items-center gap-1.5 hover:scale-105 whitespace-nowrap"
               >
-                <Phone className="w-4 h-4" />
+                <Phone className="w-4 h-4 shrink-0" />
                 전화 상담
               </a>
             </div>
@@ -119,6 +126,14 @@ export default function Header() {
             >
               <MapPin className="w-4 h-4" />
               지도 매물 탐색
+            </Link>
+            <Link
+              href="/market/apt"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-slate-800 font-bold hover:bg-slate-50"
+            >
+              <TrendingUp className="w-4 h-4 text-indigo-500" />
+              울산 아파트 실거래가
             </Link>
             <Link
               href="/submit"

@@ -111,6 +111,7 @@ function MapSearchContent() {
 
   return (
     <div className="bg-mesh-light min-h-screen text-slate-900 py-4 sm:py-6">
+      <h1 className="sr-only">울산 상가·아파트·오피스텔·토지 지도 매물 탐색 - 이룬다부동산중개</h1>
       <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 space-y-4">
         {/* Top Filter & View Mode Bar */}
         <div className="bg-white p-3 sm:p-4 rounded-3xl border border-slate-200 shadow-md flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4">

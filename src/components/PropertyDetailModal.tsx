@@ -1,6 +1,7 @@
 'use client';
 
-import { X, FileText, Phone, MessageSquare, MapPin, Building2, ShieldCheck, Tag, Send } from 'lucide-react';
+import Link from 'next/link';
+import { X, FileText, Phone, MessageSquare, MapPin, Send, ExternalLink } from 'lucide-react';
 import PropertyLegalNoticeTable from './PropertyLegalNoticeTable';
 
 interface PropertyDetailModalProps {
@@ -57,8 +58,20 @@ export default function PropertyDetailModal({
               <MapPin className="w-4 h-4 text-sky-600 shrink-0" />
               <span>{property.masked_address || '울산 주요 지역 부근'}</span>
             </div>
-            <div className="text-sky-700 font-black text-base">
-              {property.price || '가격 문의'}
+            <div className="flex items-center gap-3">
+              <div className="text-sky-700 font-black text-base">
+                {property.price || '가격 문의'}
+              </div>
+              {property.id && (
+                <Link
+                  href={`/properties/${property.id}`}
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 font-bold text-[11px] transition-colors shadow-sm whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  상세페이지 열기
+                </Link>
+              )}
             </div>
           </div>
 

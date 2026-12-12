@@ -1,30 +1,52 @@
 import type { MetadataRoute } from 'next';
+import { fetchPublicListingIdsServer } from '@/lib/publicListings';
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  return [
+export const dynamic = 'force-dynamic';
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const now = new Date();
+  const baseUrl = 'https://irunda.co.kr';
+
+  const staticRoutes: MetadataRoute.Sitemap = [
     {
-      url: 'https://irunda.co.kr',
-      lastModified: new Date(),
+      url: baseUrl,
+      lastModified: now,
       changeFrequency: 'daily',
       priority: 1.0,
     },
     {
-      url: 'https://irunda.co.kr/map',
-      lastModified: new Date(),
+      url: `${baseUrl}/map`,
+      lastModified: now,
       changeFrequency: 'daily',
-      priority: 0.8,
+      priority: 0.9,
     },
     {
-      url: 'https://irunda.co.kr/submit',
-      lastModified: new Date(),
+      url: `${baseUrl}/market/apt`,
+      lastModified: now,
+      changeFrequency: 'daily',
+      priority: 0.9,
+    },
+    {
+      url: `${baseUrl}/submit`,
+      lastModified: now,
       changeFrequency: 'monthly',
       priority: 0.7,
     },
     {
-      url: 'https://irunda.co.kr/about',
-      lastModified: new Date(),
+      url: `${baseUrl}/about`,
+      lastModified: now,
       changeFrequency: 'monthly',
-      priority: 0.5,
+      priority: 0.6,
     },
   ];
+
+  const publicIds = await fetchPublicListingIdsServer();
+  const propertyRoutes: MetadataRoute.Sitemap = publicIds.map((item) => ({
+    url: `${baseUrl}/properties/${item.id}`,
+    lastModified: item.created_at ? new Date(item.created_at) : now,
+    changeFrequency: 'weekly',
+    priority: 0.8,
+  }));
+
+  return [...staticRoutes, ...propertyRoutes];
 }
