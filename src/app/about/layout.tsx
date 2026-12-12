@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = {
   title: '장혜경 대표 소장 소개 및 사무소 안내',
   description:
-    '울산 남구 이룬다부동산중개 장혜경 대표 공인중개사 소개. 개설등록번호 31140202500096, 한국공인중개사협회 손해배상책임보증 2억원 가입, 영업시간 외 전화 및 카카오톡 상담 가능.',
+    '울산 남구 이룬다부동산중개 장혜경 대표 소장 소개. 등록번호 31140202500096, 손해배상보증 2억원 가입, 시간외 상담 가능.',
   alternates: {
     canonical: '/about',
   },

@@ -25,8 +25,9 @@ export async function generateMetadata({
 
   const p = result.property;
   const title = p.public_title || '울산 추천 실매물';
-  const descSnippet = (p.public_description || '').replace(/\s+/g, ' ').slice(0, 120);
-  const description = `${p.masked_address || '울산'} · ${p.price || '가격 문의'} · ${descSnippet}`.trim();
+  const cleanSnippet = (p.public_description || '').replace(/\s+/g, ' ').trim();
+  const rawDesc = `${p.masked_address || '울산'} · ${p.price || '가격 문의'}${cleanSnippet ? ` · ${cleanSnippet}` : ''}`.trim();
+  const description = rawDesc.length > 78 ? `${rawDesc.slice(0, 75).trimEnd()}...` : rawDesc;
 
   return {
     title,
