@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import PropertyDetailClient from '@/components/PropertyDetailClient';
 import { fetchPublicPropertyByIdServer } from '@/lib/publicListings';
 
@@ -57,7 +58,10 @@ export default async function PropertyDetailPage({
 }) {
   const { id } = await params;
   const result = await fetchPublicPropertyByIdServer(id);
-  const initialProperty = result?.isPublic ? result.property : null;
+  if (!result || !result.isPublic || !result.property) {
+    notFound();
+  }
+  const initialProperty = result.property;
 
   const jsonLd = initialProperty
     ? {
@@ -112,7 +116,7 @@ export default async function PropertyDetailPage({
       {jsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
         />
       )}
       <PropertyDetailClient id={id} initialProperty={initialProperty} />

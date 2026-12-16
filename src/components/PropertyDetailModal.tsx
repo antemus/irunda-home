@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useId } from 'react';
 import Link from 'next/link';
 import { X, FileText, Phone, MessageSquare, MapPin, Send, ExternalLink } from 'lucide-react';
 import PropertyLegalNoticeTable from './PropertyLegalNoticeTable';
@@ -17,34 +18,65 @@ export default function PropertyDetailModal({
   property,
   onOpenInquiry,
 }: PropertyDetailModalProps) {
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!isOpen || !property) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, property, onClose]);
+
   if (!isOpen || !property) return null;
 
   const rawEtc = property.etc && property.etc !== 'null' ? property.etc : '';
   const desc = property.public_description || property.current_status || rawEtc;
+  const kakaoChatUrl = process.env.NEXT_PUBLIC_KAKAO_CHAT_URL || 'https://open.kakao.com/o/sGpdIfki';
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-      <div className="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100 flex flex-col max-h-[92vh]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onClick={onClose}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100 flex flex-col max-h-[92vh]"
+      >
         {/* Modal Header */}
         <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-sky-950 px-6 py-5 text-white flex items-center justify-between shrink-0">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
+          <div className="space-y-1 min-w-0 pr-3">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-black">
                 {property.transaction_type || '상담'} · {property.property_type || '매물'}
               </span>
               {property.property_no && (
-                <span className="text-[11px] font-bold text-slate-300 bg-white/10 px-2 py-0.5 rounded-md border border-white/20">
+                <span className="text-[11px] font-bold text-slate-200 bg-white/10 px-2 py-0.5 rounded-md border border-white/20">
                   매물번호 {property.property_no}
                 </span>
               )}
             </div>
-            <h3 className="text-base sm:text-xl font-black tracking-tight text-white line-clamp-1">
+            <h2 id={titleId} className="text-base sm:text-xl font-black tracking-tight text-white line-clamp-1">
               {property.public_title || '상세 매물 정보'}
-            </h3>
+            </h2>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+            aria-label="닫기"
+            className="p-2 rounded-full text-slate-300 hover:text-white hover:bg-white/10 transition-colors shrink-0"
           >
             <X className="w-6 h-6" />
           </button>
@@ -90,8 +122,8 @@ export default function PropertyDetailModal({
                 {desc}
               </div>
             ) : (
-              <div className="p-6 text-center bg-slate-50 rounded-2xl border border-slate-200 text-slate-500 text-xs font-semibold">
-                울산 상가·주거 실매물 전문 이룬다공인중개(010-2772-1719)로 문의하시면 현장 실사 및 맞춤 권리분석을 신속히 안내해 드립니다.
+              <div className="p-6 text-center bg-slate-50 rounded-2xl border border-slate-200 text-slate-600 text-xs font-semibold">
+                울산 상가·주거 실매물 전문 이룬다부동산중개(010-2772-1719)로 문의하시면 현장 실사 및 맞춤 권리분석을 신속히 안내해 드립니다.
               </div>
             )}
           </div>
@@ -107,7 +139,7 @@ export default function PropertyDetailModal({
             전화 문의 (010-2772-1719)
           </a>
           <a
-            href={process.env.NEXT_PUBLIC_KAKAO_CHAT_URL || 'https://open.kakao.com/o/sGpdIfki'}
+            href={kakaoChatUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full sm:flex-1 py-3 bg-[#FEE500] hover:bg-[#FDD835] text-slate-950 rounded-2xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all"
@@ -116,6 +148,7 @@ export default function PropertyDetailModal({
             카톡 1:1 상담
           </a>
           <button
+            type="button"
             onClick={() => {
               onClose();
               if (onOpenInquiry) onOpenInquiry();

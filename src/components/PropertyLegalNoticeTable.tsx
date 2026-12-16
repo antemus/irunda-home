@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ShieldCheck, Building2, Phone, MapPin, User, CheckCircle2, FileSpreadsheet } from 'lucide-react';
+import { ShieldCheck, Building2, Phone, MapPin, User, FileSpreadsheet } from 'lucide-react';
 import { BROKERAGE_DISCLOSURE, getLegalNoticeData } from '@/utils/propertyLegalNotice';
 
 interface PropertyLegalNoticeTableProps {
@@ -41,9 +41,9 @@ export default function PropertyLegalNoticeTable({
       <div className="flex items-center justify-between gap-2 border-b pb-2.5">
         <div className="flex items-center gap-2">
           <FileSpreadsheet className={`w-4 h-4 ${isDark ? 'text-sky-400' : 'text-sky-600'}`} />
-          <h4 className={`text-xs sm:text-sm font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+          <h3 className={`text-xs sm:text-sm font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
             중개대상물 법정 표시·광고 명시사항
-          </h4>
+          </h3>
         </div>
         <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isDark ? 'bg-sky-500/10 text-sky-400 border border-sky-500/20' : 'bg-sky-50 text-sky-700 border border-sky-200'}`}>
           공인중개사법 시행령 제17조의2 준수

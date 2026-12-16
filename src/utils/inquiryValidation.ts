@@ -18,10 +18,14 @@ const SPAM_KEYWORDS = [
   '바카라',
   '카지노',
   '슬롯',
-  '성인',
+  '성인방송',
+  '성인용품',
   '비아그라',
   '시알리스',
-  '대출',
+  '무직자대출',
+  '급전대출',
+  '작업대출',
+  '소액결제현금화',
   '고객님인출',
   '텔레그램',
   '라인id',
@@ -70,24 +74,43 @@ export function formatPhoneNumber(input: string): string {
 /**
  * 성함, 연락처, 내용 필터링 검사
  */
-export function validateInquiry(name: string, phone: string, message?: string): ValidationResult {
+export function validateInquiry(
+  name: string,
+  phone: string,
+  message?: string,
+  extraContent?: string
+): ValidationResult {
+  if (typeof name !== 'string' || typeof phone !== 'string') {
+    return { isValid: false, errorMessage: '성함과 연락처를 올바른 형식으로 입력해 주세요.' };
+  }
+
   // 1. 성함(이름) 검사
-  const trimmedName = (name || '').trim();
+  const trimmedName = name.trim();
   if (!trimmedName || trimmedName.length < 2) {
     return { isValid: false, errorMessage: '성함을 2자 이상 입력해 주세요.' };
   }
+  if (trimmedName.length > 50) {
+    return { isValid: false, errorMessage: '성함은 50자 이하로 입력해 주세요.' };
+  }
 
-  if (/^[0-9]+$/.test(trimmedName) || /^[^a-zA-Z0-9가-힣]+$/.test(trimmedName)) {
+  if (/^[0-9]+$/.test(trimmedName) || /^[^a-zA-Z0-9가-힣\s]+$/.test(trimmedName)) {
     return { isValid: false, errorMessage: '올바른 성함을 입력해 주세요.' };
   }
 
   // 2. 연락처 검사
-  const cleanPhone = (phone || '').replace(/\D/g, '');
+  const cleanPhone = phone.replace(/\D/g, '');
   if (!cleanPhone || cleanPhone.length < 9 || cleanPhone.length > 11) {
     return { isValid: false, errorMessage: '올바른 전화번호를 입력해 주세요 (9~11자리 숫자).' };
   }
 
-  const validPrefixes = ['010', '011', '016', '017', '018', '019', '052', '070', '02', '031', '032', '033', '041', '042', '043', '051', '053', '054', '055'];
+  const validPrefixes = [
+    '010', '011', '016', '017', '018', '019',
+    '050', '070',
+    '02', '031', '032', '033',
+    '041', '042', '043', '044',
+    '051', '052', '053', '054', '055',
+    '061', '062', '063', '064',
+  ];
   const hasValidPrefix = validPrefixes.some((prefix) => cleanPhone.startsWith(prefix));
   if (!hasValidPrefix) {
     return { isValid: false, errorMessage: '유효한 지역번호 또는 휴대폰 번호(010 등)를 입력해 주세요.' };
@@ -97,8 +120,12 @@ export function validateInquiry(name: string, phone: string, message?: string): 
     return { isValid: false, errorMessage: '정확한 실제 연락처를 입력해 주세요.' };
   }
 
+  if (typeof message === 'string' && message.length > 2000) {
+    return { isValid: false, errorMessage: '문의 내용은 2,000자 이하로 입력해 주세요.' };
+  }
+
   // 3. 스팸 키워드 및 링크 검사
-  const fullContent = `${trimmedName} ${message || ''}`.toLowerCase();
+  const fullContent = `${trimmedName} ${message || ''} ${extraContent || ''}`.toLowerCase();
   for (const keyword of SPAM_KEYWORDS) {
     if (fullContent.includes(keyword)) {
       return { isValid: false, errorMessage: '스팸 또는 비정상적인 문구가 포함되어 접수할 수 없습니다.' };

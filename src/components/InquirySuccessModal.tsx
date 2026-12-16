@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useId } from 'react';
 import { CheckCircle2, X, PhoneCall, Clock } from 'lucide-react';
 
 interface InquirySuccessModalProps {
@@ -9,24 +10,54 @@ interface InquirySuccessModalProps {
 }
 
 export default function InquirySuccessModal({ isOpen, onClose, customerName = '고객' }: InquirySuccessModalProps) {
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl p-6 sm:p-8 text-center space-y-5 border border-slate-100">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onClick={onClose}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-white rounded-2xl shadow-2xl p-6 sm:p-8 text-center space-y-5 border border-slate-100"
+      >
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+          aria-label="닫기"
+          className="absolute top-4 right-4 p-2 rounded-full text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
         >
           <X className="w-5 h-5" />
         </button>
 
         <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
-          <CheckCircle2 className="w-10 h-10 animate-bounce" />
+          <CheckCircle2 className="w-10 h-10" />
         </div>
 
         <div className="space-y-2">
-          <h3 className="text-xl font-bold text-slate-900">문의가 성공적으로 접수되었습니다!</h3>
+          <h2 id={titleId} className="text-xl font-bold text-slate-900">문의가 성공적으로 접수되었습니다!</h2>
           <p className="text-sm text-slate-600 leading-relaxed">
             <span className="font-semibold text-sky-700">{customerName}</span>님, 이룬다부동산중개에서 확인 후 입력해주신 연락처로 신속히 안내해 드리겠습니다.
           </p>
@@ -50,6 +81,7 @@ export default function InquirySuccessModal({ isOpen, onClose, customerName = '�
             지금 전화하기
           </a>
           <button
+            type="button"
             onClick={onClose}
             className="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-sm transition-colors"
           >

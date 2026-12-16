@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import {
   getPropertyCoordinates,
@@ -7,18 +8,20 @@ import {
   formatPropertyPrice,
   isApartmentOrOfficetel,
   cleanApartmentBuildingName,
+  cleanApartmentAddress,
 } from '@/utils/geoJitter';
 
 export const PUBLIC_LISTING_COLUMNS =
-  'id, property_no, building_name, address, sido, sigungu, bname, latitude, longitude, property_type, transaction_type, deposit, rent, sale_price, premium, maintenance_fee, exclusive_area, contract_area, land_area, total_floor_area, building_area, floor, total_floors, rooms, restroom, direction, approval_date, parking, elevator, available_date, building_purpose, building_type, vat_status, features, etc, current_status, registered_platforms, created_at';
+  'id, property_no, building_name, address, sido, sigungu, bname, latitude, longitude, property_type, transaction_type, deposit, rent, sale_price, maintenance_fee, exclusive_area, contract_area, land_area, total_floor_area, building_area, floor, total_floors, rooms, restroom, direction, approval_date, parking, elevator, available_date, building_purpose, building_type, vat_status, features, etc, current_status, registered_platforms, created_at';
 
 function getServerSupabaseClient() {
-  const supabaseUrl =
-    process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://lalmyznpdqzjshewndyp.supabase.co';
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    'sb_publishable_fundWNwRhexjcTaH31WJ8A_2dsjmFwd';
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error('Supabase configuration missing');
+  }
 
   return createClient(supabaseUrl, supabaseKey);
 }
@@ -38,10 +41,13 @@ export function mapPublicListing(item: any) {
   const isAptOrOffi = isApartmentOrOfficetel(item);
 
   const area = item.exclusive_area || item.contract_area || item.land_area;
+  const saleNum = Number(item.sale_price);
+  const landNum = Number(item.land_area);
+  const saleManwon = !isNaN(saleNum) && saleNum > 0 && saleNum < 100 ? saleNum * 10000 : saleNum;
   const pyeongPrice =
     item.pyeong_price ||
-    (item.sale_price && item.land_area
-      ? Math.round(Number(item.sale_price) / (Number(item.land_area) * 0.3025))
+    (saleManwon > 0 && landNum > 0
+      ? Math.round(saleManwon / (landNum * 0.3025))
       : undefined);
 
   const sanitized: any = {
@@ -73,9 +79,6 @@ export function mapPublicListing(item: any) {
     building_purpose: item.building_purpose,
     building_type: item.building_type,
     vat_status: item.vat_status,
-    features: item.features,
-    current_status: item.current_status,
-    etc: item.etc && item.etc !== 'null' ? item.etc : undefined,
     created_at: item.created_at,
     public_title: title,
     public_description: getPublicDescription(item),
@@ -90,10 +93,38 @@ export function mapPublicListing(item: any) {
 
   if (isAptOrOffi) {
     sanitized.building_name = cleanApartmentBuildingName(item.building_name);
-    sanitized.address = item.address;
+    sanitized.address = cleanApartmentAddress(item.address);
   }
 
   return sanitized;
+}
+
+async function fetchAllActiveRows(selectCols: string): Promise<any[]> {
+  const supabase = getServerSupabaseClient();
+  const pageSize = 1000;
+  let allRows: any[] = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('properties')
+      .select(selectCols)
+      .in('is_completed', ['N', 'H'])
+      .order('created_at', { ascending: false })
+      .range(from, from + pageSize - 1);
+
+    if (error || !data) {
+      break;
+    }
+
+    allRows = allRows.concat(data);
+    if (data.length < pageSize) {
+      break;
+    }
+    from += pageSize;
+  }
+
+  return allRows;
 }
 
 export async function fetchPublicListingsServer(limit?: number): Promise<{
@@ -101,17 +132,7 @@ export async function fetchPublicListingsServer(limit?: number): Promise<{
   totalCount: number;
 }> {
   try {
-    const supabase = getServerSupabaseClient();
-    const { data, error } = await supabase
-      .from('properties')
-      .select(PUBLIC_LISTING_COLUMNS)
-      .in('is_completed', ['N', 'H'])
-      .order('created_at', { ascending: false });
-
-    if (error || !data) {
-      return { items: [], totalCount: 0 };
-    }
-
+    const data = await fetchAllActiveRows(PUBLIC_LISTING_COLUMNS);
     const publicListings = data.filter(isHomeRegistered);
     const totalCount = publicListings.length;
     const sliced = typeof limit === 'number' ? publicListings.slice(0, limit) : publicListings;
@@ -126,17 +147,22 @@ export async function fetchPublicListingsServer(limit?: number): Promise<{
   }
 }
 
-export async function fetchPublicPropertyByIdServer(id: string): Promise<{
+export const fetchPublicPropertyByIdServer = cache(async (id: string): Promise<{
   property: any;
   isPublic: boolean;
-} | null> {
+} | null> => {
   try {
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!id || !uuidRegex.test(id)) {
+      return null;
+    }
+
     const supabase = getServerSupabaseClient();
     const { data, error } = await supabase
       .from('properties')
       .select(`${PUBLIC_LISTING_COLUMNS}, is_completed`)
       .eq('id', id)
-      .single();
+      .maybeSingle();
 
     if (error || !data) {
       return null;
@@ -145,31 +171,25 @@ export async function fetchPublicPropertyByIdServer(id: string): Promise<{
     const isPublic =
       ['N', 'H'].includes(data.is_completed) && isHomeRegistered(data);
 
+    if (!isPublic) {
+      return { property: null, isPublic: false };
+    }
+
     return {
       property: mapPublicListing(data),
-      isPublic,
+      isPublic: true,
     };
   } catch (err) {
     console.warn('fetchPublicPropertyByIdServer error:', err);
     return null;
   }
-}
+});
 
 export async function fetchPublicListingIdsServer(): Promise<
   Array<{ id: string; created_at?: string }>
 > {
   try {
-    const supabase = getServerSupabaseClient();
-    const { data, error } = await supabase
-      .from('properties')
-      .select('id, created_at, registered_platforms')
-      .in('is_completed', ['N', 'H'])
-      .order('created_at', { ascending: false });
-
-    if (error || !data) {
-      return [];
-    }
-
+    const data = await fetchAllActiveRows('id, created_at, registered_platforms');
     return data
       .filter(isHomeRegistered)
       .map((item: any) => ({ id: item.id, created_at: item.created_at }));

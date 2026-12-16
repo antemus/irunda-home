@@ -1,13 +1,16 @@
 'use client';
 
 import { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Phone, MessageSquare, Send } from 'lucide-react';
 import QuickInquiryModal from './QuickInquiryModal';
 
 export default function FloatingContactBar() {
+  const pathname = usePathname();
   const [isInquiryModalOpen, setIsInquiryModalOpen] = useState(false);
 
   const kakaoChatUrl = process.env.NEXT_PUBLIC_KAKAO_CHAT_URL || 'https://open.kakao.com/o/sGpdIfki';
+  const isMapPage = pathname === '/map';
 
   return (
     <>
@@ -33,6 +36,7 @@ export default function FloatingContactBar() {
           </a>
 
           <button
+            type="button"
             onClick={() => setIsInquiryModalOpen(true)}
             className="flex-1 py-3 bg-slate-950 active:bg-slate-800 text-white rounded-2xl font-extrabold text-xs flex items-center justify-center gap-1 shadow-md transition-all whitespace-nowrap"
           >
@@ -42,20 +46,22 @@ export default function FloatingContactBar() {
         </div>
       </div>
 
-      {/* Desktop Floating Kakao 1:1 Quick Button (Bottom Right) */}
-      <div className="fixed bottom-8 right-8 z-[9990] hidden md:flex flex-col items-end gap-3">
-        <a
-          href={kakaoChatUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="group flex items-center gap-2.5 px-5 py-3.5 bg-[#FEE500] hover:bg-[#FDD835] text-slate-950 rounded-full font-extrabold text-sm shadow-[0_8px_30px_rgba(0,0,0,0.18)] hover:shadow-2xl border border-amber-300/60 transition-all hover:scale-105"
-          title="카카오톡 1:1 오픈채팅 문의"
-        >
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <MessageSquare className="w-4 h-4 fill-slate-950 text-slate-950" />
-          <span>카톡 1:1 문의</span>
-        </a>
-      </div>
+      {/* Desktop Floating Kakao 1:1 Quick Button (hidden on /map to avoid overlapping map controls) */}
+      {!isMapPage && (
+        <div className="fixed bottom-8 right-8 z-[9990] hidden md:flex flex-col items-end gap-3">
+          <a
+            href={kakaoChatUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group flex items-center gap-2.5 px-5 py-3.5 bg-[#FEE500] hover:bg-[#FDD835] text-slate-950 rounded-full font-extrabold text-sm shadow-[0_8px_30px_rgba(0,0,0,0.18)] hover:shadow-2xl border border-amber-300/60 transition-all hover:scale-105"
+            title="카카오톡 1:1 오픈채팅 문의"
+          >
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+            <MessageSquare className="w-4 h-4 fill-slate-950 text-slate-950" />
+            <span>카톡 1:1 문의</span>
+          </a>
+        </div>
+      )}
 
       <QuickInquiryModal isOpen={isInquiryModalOpen} onClose={() => setIsInquiryModalOpen(false)} />
     </>

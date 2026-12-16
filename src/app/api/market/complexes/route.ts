@@ -36,18 +36,33 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const lawdCd = searchParams.get('lawdCd') || '31140';
-    const districtName = DISTRICT_MAP[lawdCd] || '울산 남구';
+    if (!DISTRICT_MAP[lawdCd]) {
+      return NextResponse.json(
+        { success: false, error: '유효하지 않은 지역 코드입니다.' },
+        { status: 400 }
+      );
+    }
+    const districtName = DISTRICT_MAP[lawdCd];
 
-    const apiKey =
-      process.env.DATA_GO_KR_API_KEY ||
-      process.env.NEXT_PUBLIC_DATA_GO_KR_API_KEY ||
-      '66d5d6cabad1c70ec4875ec88db6f73e85c656935d306e72b051eac5fa546a94';
+    const apiKey = process.env.DATA_GO_KR_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { success: false, error: '공공데이터 API 키가 설정되지 않았습니다.' },
+        { status: 503 }
+      );
+    }
 
     const months = getRecentYearMonths(6);
 
     const fetchPromises = months.map(async (ym) => {
       try {
-        const url = `https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade?serviceKey=${apiKey}&LAWD_CD=${lawdCd}&DEAL_YMD=${ym}&numOfRows=1000&pageNo=1`;
+        const params = new URLSearchParams({
+          LAWD_CD: lawdCd,
+          DEAL_YMD: ym,
+          numOfRows: '1000',
+          pageNo: '1',
+        });
+        const url = `https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade?serviceKey=${apiKey}&${params.toString()}`;
         const res = await fetch(url, {
           next: { revalidate: 86400 }, // 24시간 캐싱 (하루 1회 갱신)
           signal: AbortSignal.timeout(6000),
@@ -99,18 +114,25 @@ export async function GET(request: Request) {
 
     const allComplexes = Array.from(allSet).sort((a, b) => a.localeCompare(b, 'ko'));
 
-    return NextResponse.json({
-      success: true,
-      lawdCd,
-      districtName,
-      dongs,
-      complexesByDong,
-      allComplexes,
-    });
-  } catch (error: any) {
+    return NextResponse.json(
+      {
+        success: true,
+        lawdCd,
+        districtName,
+        dongs,
+        complexesByDong,
+        allComplexes,
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+        },
+      }
+    );
+  } catch (error) {
     console.error('Complexes API error:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal error' },
+      { success: false, error: '단지 목록을 불러오는 중 오류가 발생했습니다.' },
       { status: 500 }
     );
   }

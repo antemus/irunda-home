@@ -42,14 +42,66 @@ export function cleanApartmentBuildingName(name?: string): string {
     .trim();
 }
 
-export function getApproximateCoordinates(lat: number, lng: number, minRadiusMeters = 180, maxRadiusMeters = 300): GeoPoint {
+/**
+ * 아파트/오피스텔 주소에서 동·호수 등 상세 호실 정보 제거
+ */
+export function cleanApartmentAddress(address?: string): string {
+  if (!address) return '';
+  return address
+    .replace(/\s+\d+동(\s*\d+호)?\b/g, '')
+    .replace(/\s+\d+호\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function hashSeed(input: string): [number, number] {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + (i << 3);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  // Final avalanche mix
+  h1 ^= h1 >>> 16;
+  h1 = Math.imul(h1, 0x85ebca6b);
+  h1 ^= h1 >>> 13;
+  h2 ^= h2 >>> 16;
+  h2 = Math.imul(h2, 0xc2b2ae35);
+  h2 ^= h2 >>> 15;
+  return [(h1 >>> 0) / 0xffffffff, (h2 >>> 0) / 0xffffffff];
+}
+
+export function getApproximateCoordinates(
+  lat: number,
+  lng: number,
+  minRadiusMeters = 180,
+  maxRadiusMeters = 300,
+  seedId?: string
+): GeoPoint {
   if (!lat || !lng || isNaN(lat) || isNaN(lng)) {
     return { lat: 35.5383, lng: 129.3114 };
   }
 
   const earthRadius = 6378137; // in meters
-  const radius = minRadiusMeters + Math.random() * (maxRadiusMeters - minRadiusMeters);
-  const angle = Math.random() * 2 * Math.PI;
+  let rUnit: number;
+  let aUnit: number;
+
+  if (seedId) {
+    const serverSecret =
+      typeof window === 'undefined'
+        ? process.env.GEO_JITTER_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || 'irunda-geo-salt'
+        : 'irunda-geo-client';
+    [rUnit, aUnit] = hashSeed(`${serverSecret}:${seedId}:${lat.toFixed(4)}:${lng.toFixed(4)}`);
+  } else {
+    rUnit = Math.random();
+    aUnit = Math.random();
+  }
+
+  const radius = minRadiusMeters + rUnit * (maxRadiusMeters - minRadiusMeters);
+  const angle = aUnit * 2 * Math.PI;
 
   const dx = radius * Math.cos(angle);
   const dy = radius * Math.sin(angle);
@@ -79,8 +131,9 @@ export function getPropertyCoordinates(item: any): GeoPoint {
     return { lat, lng };
   }
 
-  // 그 외 매물은 보안 반경 180~300m 가상좌표 적용
-  return getApproximateCoordinates(lat, lng);
+  // 그 외 매물은 보안 반경 180~300m 결정적 가상좌표 적용
+  const seed = item?.id ? String(item.id) : item?.property_no ? String(item.property_no) : undefined;
+  return getApproximateCoordinates(lat, lng, 180, 300, seed);
 }
 
 export function maskAddress(fullAddress: string): string {
@@ -130,7 +183,7 @@ export function formatDisplayAddress(item: any): string {
     const sido = (item.sido || '울산광역시').replace('울산광역시', '울산');
     const sigungu = item.sigungu || '';
     const bname = item.bname || '';
-    const addr = item.address || '';
+    const addr = cleanApartmentAddress(item.address || '');
     const cleanBName = cleanApartmentBuildingName(item.building_name);
 
     const parts = [sido, sigungu, bname, addr, cleanBName].filter(Boolean);
@@ -175,6 +228,15 @@ export function formatSalePrice(val: any): string {
   return `매매가 ${num.toLocaleString()}만원`;
 }
 
+function formatManwonAmount(man: number): string {
+  if (man >= 10000) {
+    const uk = Math.floor(man / 10000);
+    const rem = Math.round(man % 10000);
+    return rem > 0 ? `${uk}억 ${rem.toLocaleString()}만원` : `${uk}억원`;
+  }
+  return `${Math.round(man).toLocaleString()}만원`;
+}
+
 /**
  * 전체 매물 가격 종합 포맷터 (권리금 표기 완전 제외)
  */
@@ -194,14 +256,27 @@ export function formatPropertyPrice(item: any): string {
   }
 
   if (hasDep && !hasRnt) {
-    return `보증금 ${depNum.toLocaleString()}만원 / 월세 문의`;
+    return `전세 ${formatManwonAmount(depNum)}`;
   }
 
   if (!hasDep && hasRnt) {
     return `보증금 문의 / 월 ${rntNum.toLocaleString()}만원`;
   }
 
-  return `보증금 ${depNum.toLocaleString()}만 / 월 ${rntNum.toLocaleString()}만원`;
+  const depLabel = depNum >= 10000 ? formatManwonAmount(depNum).replace(/원$/, '') : `${depNum.toLocaleString()}만`;
+  return `보증금 ${depLabel} / 월 ${rntNum.toLocaleString()}만원`;
+}
+
+/**
+ * 공개 설명문에서 전화번호 등 개인정보 마스킹
+ */
+export function sanitizePublicDescription(text?: string | null): string {
+  if (!text || text === 'null') return '';
+  return text
+    .replace(/01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/g, '[연락처 비공개]')
+    .replace(/0(?:2|[3-6]\d|70)[-\s.]?\d{3,4}[-\s.]?\d{4}/g, '[연락처 비공개]')
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[이메일 비공개]')
+    .trim();
 }
 
 /**
@@ -209,14 +284,18 @@ export function formatPropertyPrice(item: any): string {
  */
 export function getPublicDescription(item: any): string {
   if (item.current_status && item.current_status !== 'null' && item.current_status.trim()) {
-    return item.current_status.trim();
+    const cleaned = sanitizePublicDescription(item.current_status);
+    if (cleaned) return cleaned;
   }
   if (item.etc && item.etc !== 'null' && item.etc.trim()) {
     const lines = item.etc
       .split('\n')
       .map((l: string) => l.trim())
       .filter((l: string) => l && !l.startsWith('===') && !l.startsWith('매물번호') && !l.startsWith('🏢') && !l.startsWith('이룬다부동산'));
-    if (lines.length > 0) return lines[0];
+    if (lines.length > 0) {
+      const cleaned = sanitizePublicDescription(lines[0]);
+      if (cleaned) return cleaned;
+    }
   }
   return '울산 지역 현장 실사를 거친 검증 실매물입니다.';
 }
@@ -299,8 +378,7 @@ export function matchPropertyType(filterType: string, propertyType?: string): bo
       p.includes('임야') ||
       p.includes('공장') ||
       p.includes('창고') ||
-      p.includes('전') ||
-      p.includes('답') ||
+      /(^|[\s,/·(])(전|답)($|[\s,/·)])/.test(p) ||
       p.includes('대지') ||
       p.includes('잡종지')
     );

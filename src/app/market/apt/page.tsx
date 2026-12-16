@@ -7,7 +7,6 @@ import Link from 'next/link';
 import {
   Building2,
   TrendingUp,
-  TrendingDown,
   Calendar,
   Layers,
   Phone,
@@ -18,15 +17,12 @@ import {
   Clock,
   ArrowRight,
   ShieldCheck,
-  RefreshCw,
-  Home,
   Search,
   Sparkles,
   MapPin,
   ChevronDown,
   X,
   KeyRound,
-  ExternalLink,
 } from 'lucide-react';
 
 interface TradeItem {
@@ -132,7 +128,7 @@ const DISTRICTS = [
 ];
 
 // 단지별 특성, 실거래 통계, 연식 기반 맞춤형 소장 브리핑 생성기
-function generateExpertBriefing(data: MarketData, tradeType: 'trade' | 'rent') {
+function generateExpertBriefing(data: MarketData, tradeType: 'trade' | 'rent', districtName: string) {
   const { aptName, stats, buildYear, isNewComplex } = data;
   const total = stats.totalDeals;
   const diff = stats.priceDiff;
@@ -159,7 +155,7 @@ function generateExpertBriefing(data: MarketData, tradeType: 'trade' | 'rent') {
 
     let volumeComment = '';
     if (total >= 15) {
-      volumeComment = `최근 6개월간 총 ${total}건의 전월세 거래가 집계되어 울산 남구 내에서도 뛰어난 임대차 환금성과 회전율을 입증하고 있습니다.`;
+      volumeComment = `최근 6개월간 총 ${total}건의 전월세 거래가 집계되어 ${districtName} 내에서도 뛰어난 임대차 환금성과 회전율을 입증하고 있습니다.`;
     } else if (total >= 5) {
       volumeComment = `최근 6개월간 총 ${total}건의 거래가 꾸준히 이어지며 안정적인 임대 수요를 유지하고 있습니다.`;
     } else {
@@ -203,7 +199,7 @@ function generateExpertBriefing(data: MarketData, tradeType: 'trade' | 'rent') {
 
   let volumeComment = '';
   if (total >= 15) {
-    volumeComment = `최근 6개월간 총 ${total}건의 활발한 실거래가 집계되어 울산 남구 내에서도 뛰어난 환금성을 입증하고 있습니다.`;
+    volumeComment = `최근 6개월간 총 ${total}건의 활발한 실거래가 집계되어 ${districtName} 내에서도 뛰어난 환금성을 입증하고 있습니다.`;
   } else if (total >= 5) {
     volumeComment = `최근 6개월간 총 ${total}건의 거래가 이어지며 실수요 중심의 안정적인 거래 흐름을 유지하고 있습니다.`;
   } else if (total > 0) {
@@ -253,8 +249,15 @@ function MarketAptContent() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
+  // URL 변경 시 state 동기화
+  useEffect(() => {
+    setTradeType(initialTradeType);
+    setSelectedDistrict(lawdCdParam);
+  }, [initialTradeType, lawdCdParam]);
+
   // 1. 단지 실거래 데이터 조회 (tradeType 변경 시 자동 재조회)
   useEffect(() => {
+    const controller = new AbortController();
     async function fetchData() {
       setLoading(true);
       setError(null);
@@ -265,7 +268,7 @@ function MarketAptContent() {
           months: '6',
           tradeType,
         });
-        const res = await fetch(`/api/market/apt?${query.toString()}`);
+        const res = await fetch(`/api/market/apt?${query.toString()}`, { signal: controller.signal });
         const result = await res.json();
         if (!result.success) {
           throw new Error(result.error || '실거래가 데이터를 불러오지 못했습니다.');
@@ -275,6 +278,7 @@ function MarketAptContent() {
         setSelectedStandardExclu('all');
         setSelectedSubType('all');
       } catch (err: any) {
+        if (err?.name === 'AbortError') return;
         console.error('Fetch error:', err);
         setError(err.message || '데이터를 불러오는 중 오류가 발생했습니다.');
       } finally {
@@ -283,25 +287,32 @@ function MarketAptContent() {
     }
 
     fetchData();
+    return () => controller.abort();
   }, [aptParam, lawdCdParam, tradeType]);
 
   // 2. 선택된 구의 동 및 단지 목록 조회 (드롭다운 채우기)
   useEffect(() => {
+    const controller = new AbortController();
     async function loadComplexes() {
       try {
-        const res = await fetch(`/api/market/complexes?lawdCd=${selectedDistrict}`);
+        const res = await fetch(`/api/market/complexes?lawdCd=${encodeURIComponent(selectedDistrict)}`, {
+          signal: controller.signal,
+        });
         const json = await res.json();
         if (json.success) {
           setDongsList(json.dongs || []);
           setComplexesByDong(json.complexesByDong || {});
           setAllComplexes(json.allComplexes || []);
         }
-      } catch (e) {
-        console.error('Failed to load complexes for dropdown:', e);
+      } catch (e: any) {
+        if (e?.name !== 'AbortError') {
+          console.error('Failed to load complexes for dropdown:', e);
+        }
       }
     }
 
     loadComplexes();
+    return () => controller.abort();
   }, [selectedDistrict]);
 
   // 외부 클릭 시 자동완성 닫기
@@ -319,10 +330,14 @@ function MarketAptContent() {
   }, []);
 
   const handleShare = async () => {
-    if (navigator.clipboard) {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+    try {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(window.location.href);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      }
+    } catch {
+      // 클립보드 권한 거부 시 무시
     }
   };
 
@@ -491,10 +506,32 @@ function MarketAptContent() {
     );
   }
 
-  const briefing = generateExpertBriefing(data, tradeType);
+  const currentDistrictName = DISTRICTS.find((d) => d.code === lawdCdParam)?.name || '울산 남구';
+  const shortDistrictName = currentDistrictName.replace(/^울산\s+/, '');
+  const briefing = generateExpertBriefing(data, tradeType, currentDistrictName);
+
+  const filteredJeonse = filteredTrades.filter((t) => t.rentType === '전세');
+  const filteredWolse = filteredTrades.filter((t) => t.rentType === '월세');
+  const filteredJeonseDeposits = filteredJeonse.map((t) => t.deposit || t.dealAmount).filter((n) => n > 0);
+  const filteredWolseDeposits = filteredWolse.map((t) => t.deposit || 0);
+  const filteredWolseRents = filteredWolse.map((t) => t.monthlyRent || 0);
+  const filteredAvgJeonse =
+    filteredJeonseDeposits.length > 0
+      ? Math.round(filteredJeonseDeposits.reduce((a, b) => a + b, 0) / filteredJeonseDeposits.length)
+      : 0;
+  const filteredMaxJeonse = filteredJeonseDeposits.length > 0 ? Math.max(...filteredJeonseDeposits) : 0;
+  const filteredAvgWolseDep =
+    filteredWolseDeposits.length > 0
+      ? Math.round(filteredWolseDeposits.reduce((a, b) => a + b, 0) / filteredWolseDeposits.length)
+      : 0;
+  const filteredAvgWolseRent =
+    filteredWolseRents.length > 0
+      ? Math.round(filteredWolseRents.reduce((a, b) => a + b, 0) / filteredWolseRents.length)
+      : 0;
+  const kakaoChatUrl = process.env.NEXT_PUBLIC_KAKAO_CHAT_URL || 'https://open.kakao.com/o/sGpdIfki';
 
   return (
-    <div className="bg-slate-100 flex flex-col font-sans pb-28 md:pb-12">
+    <div className="bg-slate-100 flex flex-col font-sans pb-16 md:pb-12">
       {/* Top Banner Notice */}
       <div className="bg-gradient-to-r from-sky-700 via-sky-800 to-indigo-900 text-white pt-6 pb-8 px-4 sm:px-6 shadow-sm">
         <div className="max-w-2xl mx-auto">
@@ -527,7 +564,7 @@ function MarketAptContent() {
             {data.aptName}
           </h1>
           <p className="text-xs sm:text-sm text-sky-200 flex items-center gap-2 mb-4">
-            <span>울산광역시 {data.umdNm ? `남구 ${data.umdNm}` : '남구'}</span>
+            <span>울산광역시 {data.umdNm ? `${shortDistrictName} ${data.umdNm}` : shortDistrictName}</span>
             {data.buildYear && (
               <>
                 <span>•</span>
@@ -547,9 +584,10 @@ function MarketAptContent() {
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <div>
-                <label className="block text-[10px] text-sky-200 mb-0.5">구·군</label>
+                <label htmlFor="market-district-select" className="block text-[10px] text-sky-200 mb-0.5">구·군</label>
                 <div className="relative">
                   <select
+                    id="market-district-select"
                     value={selectedDistrict}
                     onChange={(e) => {
                       setSelectedDistrict(e.target.value);
@@ -568,9 +606,10 @@ function MarketAptContent() {
               </div>
 
               <div>
-                <label className="block text-[10px] text-sky-200 mb-0.5">동 선택</label>
+                <label htmlFor="market-dong-select" className="block text-[10px] text-sky-200 mb-0.5">동 선택</label>
                 <div className="relative">
                   <select
+                    id="market-dong-select"
                     value={selectedDong}
                     onChange={(e) => setSelectedDong(e.target.value)}
                     className="w-full appearance-none bg-slate-900/80 text-white text-xs font-semibold rounded-xl pl-3 pr-7 py-2 border border-white/20 focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer"
@@ -587,9 +626,10 @@ function MarketAptContent() {
               </div>
 
               <div className="col-span-2 sm:col-span-1">
-                <label className="block text-[10px] text-sky-200 mb-0.5">단지 바로가기</label>
+                <label htmlFor="market-apt-select" className="block text-[10px] text-sky-200 mb-0.5">단지 바로가기</label>
                 <div className="relative">
                   <select
+                    id="market-apt-select"
                     value={
                       (selectedDong === '전체' ? allComplexes : complexesByDong[selectedDong] || []).includes(data.aptName)
                         ? data.aptName
@@ -671,7 +711,7 @@ function MarketAptContent() {
         </div>
       </div>
 
-      <main className="max-w-2xl mx-auto px-4 w-full -mt-4 space-y-4">
+      <div className="max-w-2xl mx-auto px-4 w-full -mt-4 space-y-4">
         {/* 🌟 1. 화면 메인 매매 ↔ 임대(전·월세) 원클릭 전환 버튼 바 */}
         <div className="bg-white rounded-2xl p-2 shadow-md border border-slate-200/90 flex flex-col gap-2">
           <div className="flex gap-2">
@@ -744,27 +784,23 @@ function MarketAptContent() {
           )}
         </div>
 
-        {/* 국토교통부 전월세 API 키 등록 안내 배너 */}
+        {/* 전월세 실거래가 서비스 준비 안내 배너 */}
         {tradeType === 'rent' && data.keyNotRegistered && (
           <div className="bg-amber-50 border border-amber-200/90 rounded-2xl p-4 text-xs text-amber-950 shadow-sm flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
             <div className="flex-1 space-y-1.5">
-              <div className="font-bold text-amber-950 flex items-center gap-1.5">
-                <span>국토교통부 전·월세 실거래가 오픈API 연동 안내</span>
+              <div className="font-bold text-amber-950">
+                국토교통부 전·월세 실거래가 데이터 연동 준비 중입니다
               </div>
-              <p className="text-amber-800 leading-relaxed">
-                공공데이터포털(data.go.kr)에서 <strong>&apos;국토교통부_아파트 전월세 자료&apos;</strong> API [활용신청]을 클릭하시면(자동 즉시 승인), 실시간 전월세 실거래 신고 내역이 자동 연동됩니다.
-                <br />
-                <span className="text-slate-500 font-medium">(현재는 해당 단지의 제원과 평형에 맞춘 시뮬레이션 데이터를 제공 중입니다.)</span>
+              <p className="text-amber-900 leading-relaxed">
+                현재 해당 단지의 공식 전·월세 실시간 연동이 점검 중입니다. 정확한 전세·월세 호가 및 추천 매물은 전화 또는 카카오톡으로 문의하시면 즉시 안내해 드립니다.
               </p>
               <a
-                href="https://www.data.go.kr/data/15058017/openapi.do"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg transition shadow-sm mt-1"
+                href="tel:010-2772-1719"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded-lg transition shadow-sm mt-1"
               >
-                <span>공공데이터포털 전월세 API 신청 바로가기</span>
-                <ExternalLink className="w-3.5 h-3.5" />
+                <Phone className="w-3.5 h-3.5" />
+                <span>전·월세 시세 바로 문의 (010-2772-1719)</span>
               </a>
             </div>
           </div>
@@ -894,7 +930,7 @@ function MarketAptContent() {
                 </div>
                 <a
                   href="tel:010-2772-1719"
-                  className="w-full sm:w-auto text-center px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-extrabold text-xs shadow-sm transition whitespace-nowrap"
+                  className="w-full sm:w-auto text-center px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shadow-sm transition whitespace-nowrap"
                 >
                   소장 직통 전화상담
                 </a>
@@ -943,30 +979,30 @@ function MarketAptContent() {
           ) : (
             <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-xl p-3 border border-slate-100 text-center">
               <div>
-                <p className="text-[11px] text-slate-500 mb-0.5">전세 평균 보증금</p>
-                <p className="text-sm font-bold text-blue-600">
-                  {data.stats.avgPriceFormatted !== '-' ? data.stats.avgPriceFormatted : '-'}
+                <p className="text-[11px] text-slate-600 mb-0.5">전세 평균 보증금</p>
+                <p className="text-sm font-bold text-blue-700">
+                  {filteredAvgJeonse > 0 ? formatPrice(filteredAvgJeonse) : '-'}
                 </p>
-                <p className="text-[10px] text-slate-400">
-                  최고 {data.stats.maxPriceFormatted || '-'}
+                <p className="text-[10px] text-slate-500">
+                  최고 {filteredMaxJeonse > 0 ? formatPrice(filteredMaxJeonse) : '-'}
                 </p>
               </div>
               <div className="border-x border-slate-200">
-                <p className="text-[11px] text-slate-500 mb-0.5">월세 평균 시세</p>
-                <p className="text-sm font-bold text-emerald-600">
-                  {data.stats.avgWolseDepositFormatted && data.stats.avgMonthlyRentFormatted
-                    ? `${data.stats.avgWolseDepositFormatted} / ${data.stats.avgMonthlyRentFormatted}`
+                <p className="text-[11px] text-slate-600 mb-0.5">월세 평균 시세</p>
+                <p className="text-sm font-bold text-emerald-700">
+                  {filteredWolse.length > 0
+                    ? `${filteredAvgWolseDep > 0 ? formatPrice(filteredAvgWolseDep) : '0만'} / ${filteredAvgWolseRent}만`
                     : '-'}
                 </p>
-                <p className="text-[10px] text-slate-400">보증금 / 월 임대료</p>
+                <p className="text-[10px] text-slate-500">보증금 / 월 임대료</p>
               </div>
               <div>
-                <p className="text-[11px] text-slate-500 mb-0.5">전·월세 거래량</p>
+                <p className="text-[11px] text-slate-600 mb-0.5">전·월세 거래량</p>
                 <p className="text-sm font-bold text-slate-800">
                   총 {filteredTrades.length}건
                 </p>
                 <p className="text-[10px] text-slate-500">
-                  전세 {data.stats.jeonseCount || 0} · 월세 {data.stats.wolseCount || 0}
+                  전세 {filteredJeonse.length} · 월세 {filteredWolse.length}
                 </p>
               </div>
             </div>
@@ -1115,39 +1151,6 @@ function MarketAptContent() {
               </div>
             )}
 
-            {/* 🌟 전·월세 임대 구분 필터 (전세만 / 월세만) */}
-            {tradeType === 'rent' && (
-              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-slate-500">임대 형태:</span>
-                  {(['all', 'jeonse', 'wolse'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setRentFilter(mode)}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
-                        rentFilter === mode
-                          ? mode === 'jeonse'
-                            ? 'bg-blue-600 text-white shadow-sm'
-                            : mode === 'wolse'
-                            ? 'bg-emerald-600 text-white shadow-sm'
-                            : 'bg-slate-900 text-white shadow-sm'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {mode === 'all'
-                        ? `전체 (${data.trades.length})`
-                        : mode === 'jeonse'
-                        ? `전세만 (${data.stats.jeonseCount || 0})`
-                        : `월세만 (${data.stats.wolseCount || 0})`}
-                    </button>
-                  ))}
-                </div>
-                <span className="text-[11px] text-slate-400">
-                  선택 결과: {filteredTrades.length}건
-                </span>
-              </div>
-            )}
           </div>
         )}
 
@@ -1161,12 +1164,12 @@ function MarketAptContent() {
                   {tradeType === 'trade' ? '최근 6개월 매매 추이' : '최근 6개월 전세 보증금 추이'}
                 </h2>
               </div>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-slate-500">
                 {tradeType === 'trade' ? '월별 평균 거래가' : '월별 전세 평균 보증금'}
               </span>
             </div>
 
-            <div className="grid grid-cols-6 gap-1 sm:gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-2">
               {data.monthlyTrend.map((item) => (
                 <div
                   key={item.ym}
@@ -1308,9 +1311,9 @@ function MarketAptContent() {
                 {data.aptName} {tradeType === 'trade' ? '매매' : '전·월세'} 현장 브리핑
               </div>
               <h3 className="text-base font-bold text-white">
-                이룬다부동산 장혜경 대표 소장
+                이룬다부동산중개 장혜경 대표 소장
               </h3>
-              <p className="text-xs text-slate-400">울산 남구 아파트·상가 전문 공인중개사</p>
+              <p className="text-xs text-slate-300">{currentDistrictName} 아파트·상가 전문 공인중개사</p>
             </div>
           </div>
 
@@ -1338,7 +1341,7 @@ function MarketAptContent() {
               <span>소장 직통 전화</span>
             </a>
             <a
-              href="https://open.kakao.com/o/sGpdIfki"
+              href={kakaoChatUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold transition shadow-sm"
@@ -1354,26 +1357,6 @@ function MarketAptContent() {
           <p>
             데이터 출처: 국토교통부 실거래가 공개시스템 ({tradeType === 'trade' ? '아파트 매매' : '아파트 전·월세'} 자료제공서비스)
           </p>
-        </div>
-      </main>
-
-      {/* Floating Bottom Action Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2.5 shadow-lg">
-        <div className="max-w-md mx-auto flex items-center gap-2">
-          <Link
-            href="/"
-            className="flex items-center justify-center gap-1.5 py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
-          >
-            <Home className="w-4 h-4" />
-            <span>홈으로</span>
-          </Link>
-          <a
-            href="tel:010-2772-1719"
-            className="flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white text-xs font-bold transition shadow-md shadow-sky-500/20"
-          >
-            <Phone className="w-4 h-4" />
-            <span>{tradeType === 'trade' ? '매매 시세/매물 전화문의' : '전·월세 임대차 전화문의'}</span>
-          </a>
         </div>
       </div>
     </div>

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { UserCheck, ShieldCheck, MapPin, Phone, Clock, Award, Building2, CheckCircle2, MessageSquare, ArrowRight } from 'lucide-react';
+import Image from 'next/image';
+import { UserCheck, ShieldCheck, Phone, Clock, Award, Building2, CheckCircle2, MessageSquare } from 'lucide-react';
 import QuickInquiryModal from '@/components/QuickInquiryModal';
 
 export default function AboutPage() {
@@ -30,10 +31,13 @@ export default function AboutPage() {
           <div className="lg:col-span-5 flex flex-col items-center text-center space-y-4">
             <div className="relative w-48 h-48 sm:w-60 sm:h-60 rounded-3xl bg-gradient-to-tr from-sky-600 via-sky-400 to-amber-400 p-1 shadow-xl">
               <div className="w-full h-full rounded-[22px] bg-slate-100 overflow-hidden relative">
-                <img
+                <Image
                   src="/profile.png"
                   alt="장혜경 소장 프로필 사진"
-                  className="w-full h-full object-cover object-top hover:scale-105 transition-transform duration-500"
+                  fill
+                  sizes="(max-width: 640px) 192px, 240px"
+                  className="object-cover object-top hover:scale-105 transition-transform duration-500"
+                  priority
                 />
               </div>
               <div className="absolute -bottom-2 -right-2 bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 p-3 rounded-2xl shadow-xl font-bold">
@@ -100,17 +104,18 @@ export default function AboutPage() {
               </div>
             </div>
 
-            <div className="pt-4 flex items-center gap-3">
+            <div className="pt-4 flex flex-col sm:flex-row sm:items-center gap-3">
               <button
+                type="button"
                 onClick={() => setIsInquiryOpen(true)}
-                className="px-6 py-3.5 bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-sky-600/25 flex items-center gap-2 transition-all hover:scale-105"
+                className="px-6 py-3.5 bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-sky-600/25 flex items-center justify-center gap-2 transition-all hover:scale-105"
               >
                 <MessageSquare className="w-4 h-4" />
                 장혜경 소장 1:1 상담 신청
               </button>
               <a
                 href="tel:010-2772-1719"
-                className="px-6 py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center gap-2"
+                className="px-6 py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center justify-center gap-2"
               >
                 <Phone className="w-4 h-4 text-sky-400" />
                 010-2772-1719

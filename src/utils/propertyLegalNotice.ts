@@ -1,7 +1,7 @@
-import { formatSalePrice, isApartmentOrOfficetel, cleanApartmentBuildingName } from './geoJitter';
+import { formatPropertyPrice, isApartmentOrOfficetel, cleanApartmentBuildingName, cleanApartmentAddress } from './geoJitter';
 
 export const BROKERAGE_DISCLOSURE = {
-  officeName: '이룬다공인중개',
+  officeName: '이룬다부동산중개',
   registrationNo: '31140202500096',
   representative: '장혜경 (대표 공인중개사)',
   address: '울산광역시 남구 화합로148번길 12, 1층 (삼산동)',
@@ -52,7 +52,7 @@ export function getLegalNoticeData(item: any): LegalNoticeData {
   let location = '';
 
   if (isApartmentOrOfficetel(item)) {
-    const addr = item.address || '';
+    const addr = cleanApartmentAddress(item.address || '');
     const cleanBName = cleanApartmentBuildingName(item.building_name);
     const full = [sido, sigungu, bname, addr, cleanBName].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
     location = `${full} (동·호수 제외)`;
@@ -67,17 +67,7 @@ export function getLegalNoticeData(item: any): LegalNoticeData {
   const transactionType = item.transaction_type || '임대';
 
   // 4. 가격
-  let price = '가격 협의';
-  if (transactionType === '매매') {
-    price = formatSalePrice(item.sale_price);
-  } else if (transactionType === '전세') {
-    const dep = item.deposit ? Number(item.deposit).toLocaleString() : '0';
-    price = `보증금 ${dep}만원`;
-  } else {
-    const dep = item.deposit ? Number(item.deposit).toLocaleString() : '0';
-    const rnt = item.rent ? Number(item.rent).toLocaleString() : '0';
-    price = `보증금 ${dep}만원 / 월차임 ${rnt}만원`;
-  }
+  const price = formatPropertyPrice(item);
 
   // 5. 면적 (전용면적 필수 표기, ㎡ 단위 주표기)
   let exclusiveArea = '현장 확인 필요';
@@ -161,8 +151,14 @@ export function getLegalNoticeData(item: any): LegalNoticeData {
 
   // 11. 관리비 (세부 비목 및 부과방식)
   let maintenanceFee = '정액 관리비 없음 (전기, 수도, 가스 등 실사용량에 따른 실비 부과)';
-  if (item.maintenance_fee && Number(item.maintenance_fee) > 0) {
-    maintenanceFee = `월 ${item.maintenance_fee}만원 (수도·공용청소비 등 관리규약에 따름 / 전기·가스는 실사용량 별도 부과)`;
+  if (item.maintenance_fee !== undefined && item.maintenance_fee !== null && String(item.maintenance_fee).trim() !== '') {
+    const rawFeeStr = String(item.maintenance_fee).trim();
+    const numericFee = Number(rawFeeStr.replace(/[^0-9.]/g, ''));
+    if (Number.isFinite(numericFee) && numericFee > 0) {
+      maintenanceFee = `월 ${numericFee.toLocaleString()}만원 (수도·공용청소비 등 관리규약에 따름 / 전기·가스는 실사용량 별도 부과)`;
+    } else if (!/^(0|없음|무|-)$/.test(rawFeeStr)) {
+      maintenanceFee = rawFeeStr;
+    }
   }
 
   // 12. 방향 (기준 명시 필수)
@@ -174,7 +170,7 @@ export function getLegalNoticeData(item: any): LegalNoticeData {
   }
 
   // 13. 위반건축물 여부
-  const illegalBuilding = '해당없음 (건축물대장상 위반건축물 미등재)';
+  const illegalBuilding = '건축물대장 확인 필요';
 
   return {
     location,

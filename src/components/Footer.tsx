@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { Building2, Phone, MapPin, ShieldCheck, Clock, MessageSquare } from 'lucide-react';
 
 export default function Footer() {
+  const kakaoChatUrl = process.env.NEXT_PUBLIC_KAKAO_CHAT_URL || 'https://open.kakao.com/o/sGpdIfki';
+
   return (
     <footer className="bg-slate-900 text-slate-300 border-t border-slate-800 pt-12 pb-24 md:pb-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -26,8 +28,8 @@ export default function Footer() {
 
           {/* Quick Links */}
           <div className="space-y-3">
-            <h4 className="text-white font-semibold text-sm tracking-wider uppercase">바로가기</h4>
-            <ul className="space-y-2 text-sm text-slate-400">
+            <h2 className="text-white font-semibold text-sm tracking-wider uppercase">바로가기</h2>
+            <ul className="space-y-2 text-sm text-slate-300">
               <li>
                 <Link href="/" className="hover:text-white transition-colors">
                   홈 메인
@@ -58,8 +60,8 @@ export default function Footer() {
 
           {/* Contact & Business Registration */}
           <div className="space-y-3">
-            <h4 className="text-white font-semibold text-sm tracking-wider uppercase">사무소 정보</h4>
-            <div className="space-y-2 text-sm text-slate-400">
+            <h2 className="text-white font-semibold text-sm tracking-wider uppercase">사무소 정보</h2>
+            <div className="space-y-2 text-sm text-slate-300">
               <p className="flex items-center gap-2 text-slate-300 font-medium">
                 <Building2 className="w-4 h-4 text-sky-400 shrink-0" />
                 대표: 장혜경 (등록번호: 31140202500096)
@@ -72,10 +74,10 @@ export default function Footer() {
                 <MessageSquare className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>카카오톡: </span>
                 <a
-                  href="https://open.kakao.com/o/sGpdIfki"
+                  href={kakaoChatUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-amber-400 hover:text-amber-300 font-bold underline transition-colors"
+                  className="text-amber-300 hover:text-amber-200 font-bold underline transition-colors"
                 >
                   1:1 오픈채팅 문의
                 </a>
@@ -92,7 +94,7 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="border-t border-slate-800 pt-6 flex flex-col md:flex-row items-center justify-between text-xs text-slate-500 gap-4">
+        <div className="border-t border-slate-800 pt-6 flex flex-col md:flex-row items-center justify-between text-xs text-slate-400 gap-4">
           <p>© {new Date().getFullYear()} 이룬다부동산중개 (irunda.co.kr). All rights reserved.</p>
           <div className="flex flex-wrap gap-2 md:gap-4 items-center">
             <span>개설등록번호: 31140202500096</span>

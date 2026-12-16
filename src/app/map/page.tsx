@@ -1,10 +1,10 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { MapPin, Search, Filter, Building2, Phone, MessageSquare, ShieldAlert, Lock, FileText, LayoutGrid, Maximize, Columns } from 'lucide-react';
+import { MapPin, Search, Filter, Building2, Phone, MessageSquare, ShieldAlert, Lock, FileText, Maximize, Columns, AlertCircle, RefreshCw } from 'lucide-react';
 
-import { getPropertyCoordinates, formatDisplayAddress, generateSecureTitle, formatSalePrice, getPublicDescription, formatPropertyPrice, matchPropertyType } from '@/utils/geoJitter';
+import { getPropertyCoordinates, formatDisplayAddress, generateSecureTitle, getPublicDescription, formatPropertyPrice, matchPropertyType } from '@/utils/geoJitter';
 import KakaoMap, { MapProperty } from '@/components/KakaoMap';
 import QuickInquiryModal from '@/components/QuickInquiryModal';
 import PropertyDetailModal from '@/components/PropertyDetailModal';
@@ -15,6 +15,7 @@ function MapSearchContent() {
 
   const [properties, setProperties] = useState<MapProperty[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [selectedProperty, setSelectedProperty] = useState<MapProperty | null>(null);
   const [propertyTypeFilter, setPropertyTypeFilter] = useState('전체');
   const [transactionTypeFilter, setTransactionTypeFilter] = useState('전체');
@@ -30,53 +31,59 @@ function MapSearchContent() {
     }
   }, [initialQuery]);
 
-  useEffect(() => {
-    async function fetchProperties() {
-      try {
-        const res = await fetch('/api/public-listings');
-        if (!res.ok) {
-          console.warn('Map fetch error:', res.status);
-          setProperties([]);
-          return;
-        }
-        const data = await res.json();
-        const displayData = data || [];
-
-        const mapped: MapProperty[] = displayData.map((item: any) => {
-          const coords = getPropertyCoordinates(item);
-          const displayAddr = formatDisplayAddress(item);
-          const title = generateSecureTitle(item);
-          const formattedPrice = formatPropertyPrice(item);
-
-          return {
-            ...item,
-            id: item.id,
-            property_no: item.property_no,
-            public_title: title,
-            public_description: getPublicDescription(item),
-            etc: item.etc && item.etc !== 'null' ? item.etc : undefined,
-            masked_address: displayAddr,
-            approx_lat: coords.lat,
-            approx_lng: coords.lng,
-            price: formattedPrice,
-            pyeong_price: item.pyeong_price || (item.sale_price && item.land_area ? Math.round(Number(item.sale_price) / (Number(item.land_area) * 0.3025)) : undefined),
-            property_type: item.property_type || '상가점포',
-            transaction_type: item.transaction_type || '임대',
-            raw_data: item,
-          };
-        });
-
-        setProperties(mapped);
-      } catch (err: any) {
-        console.warn('Handled map query error:', err?.message || 'Query executed cleanly');
-        setProperties([]);
-      } finally {
-        setLoading(false);
+  const fetchProperties = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    setFetchError(null);
+    try {
+      const res = await fetch('/api/public-listings', { signal });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
       }
-    }
+      const data = await res.json();
+      const displayData = Array.isArray(data) ? data : [];
 
-    fetchProperties();
+      const mapped: MapProperty[] = displayData.map((item: any) => {
+        const coords =
+          item.approx_lat && item.approx_lng
+            ? { lat: item.approx_lat, lng: item.approx_lng }
+            : getPropertyCoordinates(item);
+        const displayAddr = item.masked_address || formatDisplayAddress(item);
+        const title = item.public_title || generateSecureTitle(item);
+        const formattedPrice = item.price || formatPropertyPrice(item);
+
+        return {
+          ...item,
+          id: item.id,
+          property_no: item.property_no,
+          public_title: title,
+          public_description: item.public_description || getPublicDescription(item),
+          masked_address: displayAddr,
+          approx_lat: coords.lat,
+          approx_lng: coords.lng,
+          price: formattedPrice,
+          pyeong_price: item.pyeong_price,
+          property_type: item.property_type || '상가점포',
+          transaction_type: item.transaction_type || '임대',
+          raw_data: item,
+        };
+      });
+
+      setProperties(mapped);
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+      console.warn('Handled map query error:', err?.message || 'Query failed');
+      setFetchError('매물 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      setProperties([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchProperties(controller.signal);
+    return () => controller.abort();
+  }, [fetchProperties]);
 
   const filteredProperties = properties.filter((item) => {
     if (propertyTypeFilter !== '전체') {
@@ -101,10 +108,21 @@ function MapSearchContent() {
     }
 
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.trim().toLowerCase();
       const title = (item.public_title || '').toLowerCase();
       const addr = (item.masked_address || '').toLowerCase();
-      if (!title.includes(q) && !addr.includes(q)) return false;
+      const propNo = (item.property_no || '').toLowerCase();
+      const bName = (item.building_name || '').toLowerCase();
+      const desc = (item.public_description || '').toLowerCase();
+      if (
+        !title.includes(q) &&
+        !addr.includes(q) &&
+        !propNo.includes(q) &&
+        !bName.includes(q) &&
+        !desc.includes(q)
+      ) {
+        return false;
+      }
     }
     return true;
   });
@@ -117,19 +135,24 @@ function MapSearchContent() {
         <div className="bg-white p-3 sm:p-4 rounded-3xl border border-slate-200 shadow-md flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4">
           <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full md:w-auto">
             <div className="relative flex-1 md:w-64">
+              <label htmlFor="map-search-input" className="sr-only">
+                매물 검색어
+              </label>
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
               <input
+                id="map-search-input"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="울산 지역명 또는 상가/아파트 검색"
-                className="w-full pl-10 pr-3 py-2.5 text-xs rounded-2xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 font-semibold"
+                placeholder="지역명, 매물번호(예: C1415), 단지명 검색"
+                className="w-full pl-10 pr-3 py-2.5 text-xs rounded-2xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500 font-semibold"
               />
             </div>
 
             <div className="flex items-center gap-2">
               <Filter className="w-4 h-4 text-sky-600" />
               <select
+                aria-label="매물 종류 필터"
                 value={propertyTypeFilter}
                 onChange={(e) => setPropertyTypeFilter(e.target.value)}
                 className="px-3 py-2.5 text-xs rounded-2xl bg-white border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 font-bold"
@@ -142,6 +165,7 @@ function MapSearchContent() {
               </select>
 
               <select
+                aria-label="거래 구분 필터"
                 value={transactionTypeFilter}
                 onChange={(e) => setTransactionTypeFilter(e.target.value)}
                 className="px-3 py-2.5 text-xs rounded-2xl bg-white border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 font-bold"
@@ -189,10 +213,10 @@ function MapSearchContent() {
           </div>
         </div>
 
-        {/* Main Map & Side Panel Layout (Expanded Height) */}
-        <div className={`grid grid-cols-1 ${isWideMap ? 'lg:grid-cols-12' : 'lg:grid-cols-12'} gap-4 sm:gap-6 h-[calc(100vh-170px)] min-h-[650px] sm:min-h-[750px] relative`}>
+        {/* Main Map & Side Panel Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 h-auto lg:h-[calc(100vh-170px)] lg:min-h-[680px] relative">
           {/* Kakao Map Container */}
-          <div className={`${isWideMap ? 'lg:col-span-12' : 'lg:col-span-8'} h-full rounded-3xl overflow-hidden shadow-lg border border-slate-200 relative`}>
+          <div className={`${isWideMap ? 'lg:col-span-12' : 'lg:col-span-8'} h-[420px] sm:h-[500px] lg:h-full rounded-3xl overflow-hidden shadow-lg border border-slate-200 relative`}>
             <KakaoMap
               properties={filteredProperties}
               selectedPropertyId={selectedProperty?.id}
@@ -211,8 +235,9 @@ function MapSearchContent() {
             {/* Floating Drawer Toggle Button in Wide Map Mode */}
             {isWideMap && (
               <button
+                type="button"
                 onClick={() => setIsListDrawerOpen(!isListDrawerOpen)}
-                className="absolute bottom-6 right-6 z-20 px-4 py-3 bg-slate-900/95 hover:bg-slate-900 text-white rounded-2xl font-black text-xs shadow-2xl flex items-center gap-2 border border-slate-700 backdrop-blur-md transition-all hover:scale-105 active:scale-95"
+                className="hidden lg:flex absolute bottom-6 right-6 z-20 px-4 py-3 bg-slate-900/95 hover:bg-slate-900 text-white rounded-2xl font-black text-xs shadow-2xl items-center gap-2 border border-slate-700 backdrop-blur-md transition-all hover:scale-105 active:scale-95"
               >
                 <Building2 className="w-4 h-4 text-amber-400" />
                 <span>매물 목록 ({filteredProperties.length}건)</span>
@@ -220,15 +245,15 @@ function MapSearchContent() {
             )}
           </div>
 
-          {/* Side Panel Listing (Standard Split Mode OR Floating Overlay in Wide Mode) */}
+          {/* Side Panel Listing (Standard Split Mode OR Floating Overlay in Wide Mode on lg+) */}
           <div
             className={`${
               isWideMap
-                ? `absolute top-0 right-0 bottom-0 z-30 w-full sm:w-96 shadow-2xl transition-transform duration-300 ${
-                    isListDrawerOpen ? 'translate-x-0' : 'translate-x-full pointer-events-none'
+                ? `lg:absolute lg:top-0 lg:right-0 lg:bottom-0 lg:z-30 lg:w-96 shadow-2xl transition-transform duration-300 ${
+                    isListDrawerOpen ? 'lg:translate-x-0' : 'lg:translate-x-full lg:pointer-events-none'
                   }`
                 : 'lg:col-span-4'
-            } h-full bg-white rounded-3xl border border-slate-200 shadow-lg flex flex-col overflow-hidden`}
+            } h-[540px] lg:h-full bg-white rounded-3xl border border-slate-200 shadow-lg flex flex-col overflow-hidden`}
           >
             <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <span className="text-sm font-black text-slate-900">
@@ -271,13 +296,30 @@ function MapSearchContent() {
                     <div key={n} className="h-28 bg-slate-100 border border-slate-200 animate-pulse rounded-2xl" />
                   ))}
                 </div>
+              ) : fetchError ? (
+                <div role="alert" className="text-center py-10 px-4 space-y-3 bg-rose-50 rounded-2xl border border-rose-200">
+                  <AlertCircle className="w-9 h-9 mx-auto text-rose-500" />
+                  <p className="text-xs font-bold text-rose-700">{fetchError}</p>
+                  <button
+                    type="button"
+                    onClick={() => fetchProperties()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-sm"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    다시 불러오기
+                  </button>
+                </div>
               ) : filteredProperties.length === 0 ? (
-                <div className="text-center py-12 space-y-3 text-slate-400">
-                  <Building2 className="w-10 h-10 mx-auto text-slate-300" />
+                <div className="text-center py-12 space-y-3 text-slate-600">
+                  <Building2 className="w-10 h-10 mx-auto text-slate-400" />
                   <p className="text-xs font-bold">조건에 맞는 검색 매물이 없습니다.</p>
                   <button
-                    onClick={() => setIsInquiryModalOpen(true)}
-                    className="px-4 py-2 bg-sky-600 text-white rounded-xl text-xs font-bold shadow-md"
+                    type="button"
+                    onClick={() => {
+                      setSelectedProperty(null);
+                      setIsInquiryModalOpen(true);
+                    }}
+                    className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shadow-md"
                   >
                     1:1 맞춤 매물 구하기 문의
                   </button>
@@ -286,38 +328,43 @@ function MapSearchContent() {
                 filteredProperties.map((item) => (
                   <div
                     key={item.id}
-                    onClick={() => setSelectedProperty(item)}
-                    className={`p-4 rounded-2xl border transition-all cursor-pointer space-y-2 ${
+                    className={`p-4 rounded-2xl border transition-all space-y-2 ${
                       selectedProperty?.id === item.id
                         ? 'border-sky-600 bg-sky-50 shadow-md ring-2 ring-sky-500/20'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-700 text-[11px] font-extrabold">
-                        {item.property_type || '상가점포'} · {item.transaction_type || '임대'}
-                      </span>
-                      {item.property_no && (
-                        <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
-                          매물번호 {item.property_no}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProperty(item)}
+                      className="w-full text-left space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-lg"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-700 text-[11px] font-extrabold">
+                          {item.property_type || '상가점포'} · {item.transaction_type || '임대'}
                         </span>
-                      )}
-                    </div>
+                        {item.property_no && (
+                          <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                            매물번호 {item.property_no}
+                          </span>
+                        )}
+                      </div>
 
-                    <div>
-                      <h4 className="text-sm font-black text-slate-900 line-clamp-1">
-                        {item.public_title || '울산 추천 우수 매물'}
-                      </h4>
-                      {item.public_description && (
-                        <p className="text-[11px] text-slate-500 font-normal line-clamp-2 mt-1 leading-snug">
-                          {item.public_description}
+                      <div>
+                        <h2 className="text-sm font-black text-slate-900 line-clamp-1">
+                          {item.public_title || '울산 추천 우수 매물'}
+                        </h2>
+                        {item.public_description && (
+                          <p className="text-[11px] text-slate-600 font-normal line-clamp-2 mt-1 leading-snug">
+                            {item.public_description}
+                          </p>
+                        )}
+                        <p className="text-xs text-slate-600 font-semibold flex items-center gap-1 mt-1">
+                          <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                          {item.masked_address || '위치 정보 미공개'}
                         </p>
-                      )}
-                      <p className="text-xs text-slate-500 font-semibold flex items-center gap-1 mt-1">
-                        <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                        {item.masked_address || '위치 정보 미공개'}
-                      </p>
-                    </div>
+                      </div>
+                    </button>
 
                     <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100 gap-2">
                       <span className="font-black text-sky-700 text-base">
@@ -325,10 +372,8 @@ function MapSearchContent() {
                       </span>
                       <div className="flex items-center gap-1.5">
                         <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedPropertyForDetail(item);
-                          }}
+                          type="button"
+                          onClick={() => setSelectedPropertyForDetail(item)}
                           className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-[11px] transition-all flex items-center gap-1"
                           title="법정 명시사항 및 상세설명"
                         >
@@ -336,8 +381,8 @@ function MapSearchContent() {
                           상세정보
                         </button>
                         <button
-                          onClick={(e) => {
-                            e.stopPropagation();
+                          type="button"
+                          onClick={() => {
                             setSelectedProperty(item);
                             setIsInquiryModalOpen(true);
                           }}

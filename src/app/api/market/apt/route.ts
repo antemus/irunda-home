@@ -290,10 +290,18 @@ function getRecentYearMonths(count: number = 6): string[] {
   return list;
 }
 
+const ALLOWED_LAWD_CODES = new Set(['31140', '31110', '31200', '31170', '31710']);
+
 // 매매 실거래가 월별 데이터 조회
 async function fetchMonthTrades(apiKey: string, lawdCd: string, dealYmd: string): Promise<any[]> {
   try {
-    const url = `https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade?serviceKey=${apiKey}&LAWD_CD=${lawdCd}&DEAL_YMD=${dealYmd}&numOfRows=1000&pageNo=1`;
+    const params = new URLSearchParams({
+      LAWD_CD: lawdCd,
+      DEAL_YMD: dealYmd,
+      numOfRows: '1000',
+      pageNo: '1',
+    });
+    const url = `https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade?serviceKey=${apiKey}&${params.toString()}`;
     const res = await fetch(url, {
       next: { revalidate: 3600 },
       signal: AbortSignal.timeout(6000),
@@ -317,7 +325,13 @@ async function fetchMonthRents(
   dealYmd: string
 ): Promise<{ items: any[]; keyError?: boolean }> {
   try {
-    const url = `https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent?serviceKey=${apiKey}&LAWD_CD=${lawdCd}&DEAL_YMD=${dealYmd}&numOfRows=1000&pageNo=1`;
+    const params = new URLSearchParams({
+      LAWD_CD: lawdCd,
+      DEAL_YMD: dealYmd,
+      numOfRows: '1000',
+      pageNo: '1',
+    });
+    const url = `https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent?serviceKey=${apiKey}&${params.toString()}`;
     const res = await fetch(url, {
       next: { revalidate: 3600 },
       signal: AbortSignal.timeout(6000),
@@ -338,131 +352,27 @@ async function fetchMonthRents(
   }
 }
 
-// 전월세 API 키 미등록 시 단지 실제 제원/매매가 기반 현실적 시뮬레이션 전월세 데이터 생성기
-function generateSimulatedRents(
-  aptName: string,
-  umdNm: string,
-  buildYear: string,
-  baseTrades: TradeItem[],
-  yearMonths: string[]
-): TradeItem[] {
-  const simulated: TradeItem[] = [];
-
-  // 매매 데이터가 있는 평형 그룹 활용, 없으면 국민평형 84 및 59 기본
-  const standardAreas = Array.from(new Set(baseTrades.map((t) => t.standardExclu)));
-  const areasToUse = standardAreas.length > 0 ? standardAreas : [59, 84];
-
-  let idCounter = 1;
-  yearMonths.forEach((ym, mIdx) => {
-    const y = parseInt(ym.slice(0, 4), 10);
-    const m = parseInt(ym.slice(4), 10);
-
-    areasToUse.forEach((stdArea) => {
-      // 해당 평형 매매 평균가 추정 (없으면 59: 3억5천, 84: 5억2천 기준)
-      const sameTrades = baseTrades.filter((t) => t.standardExclu === stdArea);
-      const avgTradePrice =
-        sameTrades.length > 0
-          ? Math.round(sameTrades.reduce((a, b) => a + b.dealAmount, 0) / sameTrades.length)
-          : stdArea === 59
-          ? 35000
-          : 52000;
-
-      const supplyInfo = calculateSupplyInfo(stdArea);
-      const isJeonse = (idCounter % 3) !== 0; // 약 67% 전세, 33% 월세
-      const floor = 2 + ((idCounter * 3) % 23);
-
-      if (isJeonse) {
-        // 전세: 매매가의 58% ~ 64% 선
-        const jeonseRatio = 0.58 + ((idCounter % 7) * 0.01);
-        const deposit = Math.round((avgTradePrice * jeonseRatio) / 500) * 500;
-        const d = 5 + ((idCounter * 7) % 22);
-
-        simulated.push({
-          aptNm: aptName,
-          tradeType: 'rent',
-          rentType: '전세',
-          deposit,
-          depositFormatted: formatKoreanPrice(deposit),
-          monthlyRent: 0,
-          monthlyRentFormatted: '0',
-          dealAmount: deposit,
-          dealAmountFormatted: `전세 ${formatKoreanPrice(deposit)}`,
-          dealYear: y,
-          dealMonth: m,
-          dealDay: d,
-          dealDate: `${y}.${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')}`,
-          excluUseAr: stdArea === 84 ? 84.8 : stdArea === 59 ? 59.8 : stdArea,
-          pyeong: Math.round((stdArea / 3.30578) * 10) / 10,
-          standardExclu: stdArea,
-          supplyArea: supplyInfo.supplyArea,
-          supplyPyeong: supplyInfo.supplyPyeong,
-          areaType: supplyInfo.displayLabel,
-          floor,
-          buildYear,
-          umdNm,
-          contractType: (idCounter % 4 === 0) ? '갱신' : '신규',
-          contractTerm: `${String(y).slice(2)}.${String(m).padStart(2, '0')}~${String(y + 2).slice(2)}.${String(m).padStart(2, '0')}`,
-        });
-      } else {
-        // 월세: 보증금 3,000만~5,000만, 월세 65만~110만
-        const deposit = stdArea === 84 ? 5000 : 3000;
-        const monthlyRent = stdArea === 84 ? 90 + ((idCounter % 4) * 10) : 65 + ((idCounter % 3) * 5);
-        const d = 3 + ((idCounter * 5) % 24);
-
-        simulated.push({
-          aptNm: aptName,
-          tradeType: 'rent',
-          rentType: '월세',
-          deposit,
-          depositFormatted: formatKoreanPrice(deposit),
-          monthlyRent,
-          monthlyRentFormatted: `${monthlyRent}만`,
-          dealAmount: deposit,
-          dealAmountFormatted: `월세 ${formatKoreanPrice(deposit)} / ${monthlyRent}만`,
-          dealYear: y,
-          dealMonth: m,
-          dealDay: d,
-          dealDate: `${y}.${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')}`,
-          excluUseAr: stdArea === 84 ? 84.8 : stdArea === 59 ? 59.8 : stdArea,
-          pyeong: Math.round((stdArea / 3.30578) * 10) / 10,
-          standardExclu: stdArea,
-          supplyArea: supplyInfo.supplyArea,
-          supplyPyeong: supplyInfo.supplyPyeong,
-          areaType: supplyInfo.displayLabel,
-          floor,
-          buildYear,
-          umdNm,
-          contractType: (idCounter % 3 === 0) ? '갱신' : '신규',
-          contractTerm: `${String(y).slice(2)}.${String(m).padStart(2, '0')}~${String(y + 2).slice(2)}.${String(m).padStart(2, '0')}`,
-        });
-      }
-
-      idCounter++;
-    });
-  });
-
-  return simulated.sort((a, b) => {
-    if (a.dealYear !== b.dealYear) return b.dealYear - a.dealYear;
-    if (a.dealMonth !== b.dealMonth) return b.dealMonth - a.dealMonth;
-    return b.dealDay - a.dealDay;
-  });
-}
-
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const aptParam = searchParams.get('apt') || searchParams.get('name') || '';
-    const lawdCdParam = searchParams.get('lawdCd') || '31140'; // 기본 울산 남구
-    const monthsParam = parseInt(searchParams.get('months') || '6', 10);
-    const tradeType = (searchParams.get('tradeType') || searchParams.get('type') || 'trade') as 'trade' | 'rent';
+    const aptParam = (searchParams.get('apt') || searchParams.get('name') || '').trim().slice(0, 100);
+    const lawdCdParam = searchParams.get('lawdCd') || '31140';
+    if (!ALLOWED_LAWD_CODES.has(lawdCdParam)) {
+      return NextResponse.json({ success: false, error: '유효하지 않은 지역 코드입니다.' }, { status: 400 });
+    }
 
-    const apiKey =
-      process.env.DATA_GO_KR_API_KEY ||
-      process.env.NEXT_PUBLIC_DATA_GO_KR_API_KEY ||
-      '66d5d6cabad1c70ec4875ec88db6f73e85c656935d306e72b051eac5fa546a94';
+    const rawMonths = parseInt(searchParams.get('months') || '6', 10);
+    const monthsParam = Number.isFinite(rawMonths) ? Math.min(12, Math.max(1, rawMonths)) : 6;
 
+    const rawTradeType = searchParams.get('tradeType') || searchParams.get('type') || 'trade';
+    if (rawTradeType !== 'trade' && rawTradeType !== 'rent') {
+      return NextResponse.json({ success: false, error: '유효하지 않은 거래 유형입니다.' }, { status: 400 });
+    }
+    const tradeType: 'trade' | 'rent' = rawTradeType;
+
+    const apiKey = process.env.DATA_GO_KR_API_KEY;
     if (!apiKey) {
-      return NextResponse.json({ error: 'Public Data API key is not configured' }, { status: 500 });
+      return NextResponse.json({ success: false, error: '공공데이터 API 키가 설정되지 않았습니다.' }, { status: 503 });
     }
 
     const yearMonths = getRecentYearMonths(monthsParam);
@@ -471,7 +381,7 @@ export async function GET(request: Request) {
     // A. 전·월세 실거래가 (RTMSDataSvcAptRent) 처리
     // ==========================================
     if (tradeType === 'rent') {
-      let rawRentItems: any[] = [];
+      const rawRentItems: any[] = [];
       let keyNotRegistered = false;
 
       const fetchRentPromises = yearMonths.map((ym) => fetchMonthRents(apiKey, lawdCdParam, ym));
@@ -483,7 +393,7 @@ export async function GET(request: Request) {
 
       let filteredRentRaw: any[] = [];
 
-      if (aptParam) {
+      if (aptParam && !keyNotRegistered) {
         const candidateScores = new Map<string, number>();
         for (const item of rawRentItems) {
           const name = getField(item, 'aptNm', '아파트', '단지');
@@ -505,7 +415,7 @@ export async function GET(request: Request) {
           filteredRentRaw = rawRentItems.filter((i) => getField(i, 'aptNm', '아파트', '단지') === bestAptNm);
         }
 
-        // 다른 구 순차 검색
+        // 다른 구 순차 검색 (키가 유효한 경우에만 실행)
         if (filteredRentRaw.length === 0 && lawdCdParam === '31140') {
           const otherDistricts = ['31110', '31200', '31170', '31710'];
           for (const altCd of otherDistricts) {
@@ -516,6 +426,8 @@ export async function GET(request: Request) {
               if (r.keyError) keyNotRegistered = true;
               altItems.push(...r.items);
             });
+
+            if (keyNotRegistered) break;
 
             let altBestNm: string | null = null;
             let altBestScore = 0;
@@ -543,68 +455,22 @@ export async function GET(request: Request) {
         }
       }
 
-      // 공공데이터포털 전월세 API 키가 아직 등록되지 않은 경우 (SERVICE_KEY_IS_NOT_REGISTERED_ERROR)
-      // 또는 실거래 데이터가 0건일 때 매매 데이터를 참조하여 시뮬레이션 전월세 제공
       let trades: TradeItem[] = [];
       let representativeName = aptParam || '아파트';
       let representativeDong = '';
       let buildYear = '';
 
       if (keyNotRegistered || filteredRentRaw.length === 0) {
-        // 단지의 실제 제원을 파악하기 위해 매매 데이터 1회 조회
-        const tradePromises = yearMonths.map((ym) => fetchMonthTrades(apiKey, lawdCdParam, ym));
-        const tradeRes = await Promise.all(tradePromises);
-        const tradeRaw: any[] = [];
-        tradeRes.forEach((arr) => tradeRaw.push(...arr));
-
-        // 단지명 매칭
-        let matchedTradeItem = tradeRaw.find((i) => calculateMatchScore(aptParam, i.aptNm || '') >= 60);
-        if (matchedTradeItem) {
-          representativeName = matchedTradeItem.aptNm || aptParam;
-          representativeDong = matchedTradeItem.umdNm || '';
-          buildYear = matchedTradeItem.buildYear || '';
-        }
-
-        // 매매 거래 내역을 TradeItem으로 간단 변환
-        const baseTrades: TradeItem[] = tradeRaw
-          .filter((i) => i.aptNm === representativeName)
-          .map((i) => {
-            const dealAmount = parseInt((i.dealAmount || '0').replace(/,/g, '').trim(), 10);
-            const excluUseAr = parseFloat(i.excluUseAr || '0');
-            const supplyInfo = calculateSupplyInfo(excluUseAr);
-            return {
-              aptNm: i.aptNm,
-              dealAmount,
-              dealAmountFormatted: formatKoreanPrice(dealAmount),
-              dealYear: parseInt(i.dealYear, 10),
-              dealMonth: parseInt(i.dealMonth, 10),
-              dealDay: parseInt(i.dealDay, 10),
-              dealDate: `${i.dealYear}.${i.dealMonth}.${i.dealDay}`,
-              excluUseAr,
-              pyeong: Math.round((excluUseAr / 3.30578) * 10) / 10,
-              standardExclu: supplyInfo.standardExclu,
-              supplyArea: supplyInfo.supplyArea,
-              supplyPyeong: supplyInfo.supplyPyeong,
-              areaType: supplyInfo.displayLabel,
-              floor: parseInt(i.floor || '0', 10),
-            };
-          });
-
-        // 신축 단지 메타데이터 확인
-        if (baseTrades.length === 0) {
-          for (const key of Object.keys(NEW_COMPLEX_METADATA)) {
-            if (calculateMatchScore(aptParam, key) >= 60) {
-              const meta = NEW_COMPLEX_METADATA[key];
-              representativeName = meta.aptName;
-              representativeDong = meta.umdNm;
-              buildYear = meta.buildYear;
-              break;
-            }
+        // 공식 실거래 데이터가 없거나 서비스 준비 중일 때 가상/추정 데이터를 생성하지 않고 투명하게 빈 목록 반환
+        for (const key of Object.keys(NEW_COMPLEX_METADATA)) {
+          if (calculateMatchScore(aptParam, key) >= 60) {
+            const meta = NEW_COMPLEX_METADATA[key];
+            representativeName = meta.aptName;
+            representativeDong = meta.umdNm;
+            buildYear = meta.buildYear;
+            break;
           }
         }
-
-        // 시뮬레이션 전월세 데이터 구성
-        trades = generateSimulatedRents(representativeName, representativeDong, buildYear, baseTrades, yearMonths);
       } else {
         // 실제 국토교통부 전월세 API 데이터 정제
         trades = filteredRentRaw
@@ -796,37 +662,45 @@ export async function GET(request: Request) {
         };
       });
 
-      return NextResponse.json({
-        success: true,
-        tradeType: 'rent',
-        keyNotRegistered,
-        aptName: representativeName,
-        umdNm: representativeDong,
-        buildYear,
-        periodMonths: monthsParam,
-        stats: {
-          totalDeals: trades.length,
-          jeonseCount: jeonseTrades.length,
-          wolseCount: wolseTrades.length,
-          latestDeal,
-          priceDiff: 0,
-          priceDiffFormatted: '',
-          maxPrice: maxJeonse,
-          maxPriceFormatted: formatKoreanPrice(maxJeonse),
-          minPrice: minJeonse,
-          minPriceFormatted: formatKoreanPrice(minJeonse),
-          avgPrice: avgJeonse,
-          avgPriceFormatted: formatKoreanPrice(avgJeonse),
-          avgWolseDeposit,
-          avgWolseDepositFormatted: formatKoreanPrice(avgWolseDeposit),
-          avgMonthlyRent,
-          avgMonthlyRentFormatted: `${avgMonthlyRent}만`,
+      return NextResponse.json(
+        {
+          success: true,
+          tradeType: 'rent',
+          keyNotRegistered,
+          serviceUnavailable: keyNotRegistered,
+          aptName: representativeName,
+          umdNm: representativeDong,
+          buildYear,
+          periodMonths: monthsParam,
+          stats: {
+            totalDeals: trades.length,
+            jeonseCount: jeonseTrades.length,
+            wolseCount: wolseTrades.length,
+            latestDeal,
+            priceDiff: 0,
+            priceDiffFormatted: '',
+            maxPrice: maxJeonse,
+            maxPriceFormatted: maxJeonse > 0 ? formatKoreanPrice(maxJeonse) : '-',
+            minPrice: minJeonse,
+            minPriceFormatted: minJeonse > 0 ? formatKoreanPrice(minJeonse) : '-',
+            avgPrice: avgJeonse,
+            avgPriceFormatted: avgJeonse > 0 ? formatKoreanPrice(avgJeonse) : '-',
+            avgWolseDeposit,
+            avgWolseDepositFormatted: avgWolseDeposit > 0 ? formatKoreanPrice(avgWolseDeposit) : '-',
+            avgMonthlyRent,
+            avgMonthlyRentFormatted: avgMonthlyRent > 0 ? `${avgMonthlyRent}만` : '-',
+          },
+          areaGroups,
+          areaTypes,
+          monthlyTrend,
+          trades,
         },
-        areaGroups,
-        areaTypes,
-        monthlyTrend,
-        trades,
-      });
+        {
+          headers: {
+            'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+          },
+        }
+      );
     }
 
     // ==========================================
@@ -1108,34 +982,41 @@ export async function GET(request: Request) {
       };
     });
 
-    return NextResponse.json({
-      success: true,
-      tradeType: 'trade',
-      aptName: representativeName,
-      umdNm: representativeDong,
-      buildYear,
-      periodMonths: monthsParam,
-      stats: {
-        totalDeals: trades.length,
-        latestDeal,
-        priceDiff,
-        priceDiffFormatted,
-        maxPrice,
-        maxPriceFormatted: formatKoreanPrice(maxPrice),
-        minPrice,
-        minPriceFormatted: formatKoreanPrice(minPrice),
-        avgPrice,
-        avgPriceFormatted: formatKoreanPrice(avgPrice),
+    return NextResponse.json(
+      {
+        success: true,
+        tradeType: 'trade',
+        aptName: representativeName,
+        umdNm: representativeDong,
+        buildYear,
+        periodMonths: monthsParam,
+        stats: {
+          totalDeals: trades.length,
+          latestDeal,
+          priceDiff,
+          priceDiffFormatted,
+          maxPrice,
+          maxPriceFormatted: maxPrice > 0 ? formatKoreanPrice(maxPrice) : '-',
+          minPrice,
+          minPriceFormatted: minPrice > 0 ? formatKoreanPrice(minPrice) : '-',
+          avgPrice,
+          avgPriceFormatted: avgPrice > 0 ? formatKoreanPrice(avgPrice) : '-',
+        },
+        areaGroups,
+        areaTypes,
+        monthlyTrend,
+        trades,
       },
-      areaGroups,
-      areaTypes,
-      monthlyTrend,
-      trades,
-    });
-  } catch (error: any) {
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+        },
+      }
+    );
+  } catch (error) {
     console.error('Market API error:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal error' },
+      { success: false, error: '실거래가 정보를 불러오는 중 오류가 발생했습니다.' },
       { status: 500 }
     );
   }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import {
   MapPin,
@@ -46,6 +47,9 @@ export interface PropertyItem {
   property_type?: string;
   transaction_type?: string;
   area?: string | number;
+  exclusive_area?: any;
+  contract_area?: any;
+  land_area?: any;
   images?: string[];
   created_at?: string;
   floor?: string;
@@ -89,9 +93,20 @@ export default function HomeClient({
   const router = useRouter();
 
   useEffect(() => {
+    // SSR이 이미 전체 매물을 전달한 경우 불필요한 초기 재조회 생략
+    if (
+      initialProperties.length > 0 &&
+      typeof initialTotalCount === 'number' &&
+      initialProperties.length >= initialTotalCount
+    ) {
+      setLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
     async function fetchPublicListings() {
       try {
-        const res = await fetch('/api/public-listings');
+        const res = await fetch('/api/public-listings', { signal: controller.signal });
         if (!res.ok) {
           console.warn('Failed to fetch public listings:', res.status);
           return;
@@ -106,43 +121,28 @@ export default function HomeClient({
         }
 
         const mappedItems: PropertyItem[] = data.map((item: any) => {
-          const coords = getPropertyCoordinates(item);
-          const displayAddr = formatDisplayAddress(item);
-          const title = generateSecureTitle(item);
-          const formattedPrice = formatPropertyPrice(item);
+          const coords =
+            item.approx_lat && item.approx_lng
+              ? { lat: item.approx_lat, lng: item.approx_lng }
+              : getPropertyCoordinates(item);
+          const displayAddr = item.masked_address || formatDisplayAddress(item);
+          const title = item.public_title || generateSecureTitle(item);
+          const formattedPrice = item.price || formatPropertyPrice(item);
 
           return {
             ...item,
             id: item.id,
             property_no: item.property_no,
             public_title: title,
-            public_description: getPublicDescription(item),
-            etc: item.etc && item.etc !== 'null' ? item.etc : undefined,
+            public_description: item.public_description || getPublicDescription(item),
             masked_address: displayAddr,
             approx_lat: coords.lat,
             approx_lng: coords.lng,
             price: formattedPrice,
-            pyeong_price:
-              item.pyeong_price ||
-              (item.sale_price && item.land_area
-                ? Math.round(Number(item.sale_price) / (Number(item.land_area) * 0.3025))
-                : undefined),
+            pyeong_price: item.pyeong_price,
             property_type: item.property_type || '상가점포',
             transaction_type: item.transaction_type || '임대',
-            area: item.exclusive_area || item.contract_area || item.land_area,
-            floor: item.floor,
-            total_floors: item.total_floors,
-            rooms: item.rooms,
-            restroom: item.restroom,
-            direction: item.direction,
-            approval_date: item.approval_date,
-            parking: item.parking,
-            elevator: item.elevator,
-            maintenance_fee: item.maintenance_fee,
-            available_date: item.available_date,
-            building_purpose: item.building_purpose,
-            total_floor_area: item.total_floor_area,
-            building_area: item.building_area,
+            area: item.area || item.exclusive_area || item.contract_area || item.land_area,
             raw_data: item,
             created_at: item.created_at,
           };
@@ -150,14 +150,17 @@ export default function HomeClient({
 
         setProperties(mappedItems);
       } catch (err: any) {
-        console.warn('Query status:', err?.message || 'Handled');
+        if (err?.name !== 'AbortError') {
+          console.warn('Query status:', err?.message || 'Handled');
+        }
       } finally {
         setLoading(false);
       }
     }
 
     fetchPublicListings();
-  }, [initialProperties.length]);
+    return () => controller.abort();
+  }, [initialProperties.length, initialTotalCount]);
 
   const handleHeroSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -225,7 +228,7 @@ export default function HomeClient({
         <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]" />
 
         <div className="relative max-w-7xl mx-auto text-center space-y-8">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-sky-200 text-xs font-bold tracking-wide shadow-md whitespace-nowrap">
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-sky-200 text-xs font-bold tracking-wide shadow-md max-w-full flex-wrap justify-center">
             <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
             <span>울산 전지역 상가 전문 · 아파트 · 오피스텔 · irunda.co.kr</span>
           </div>
@@ -249,13 +252,17 @@ export default function HomeClient({
             className="max-w-3xl mx-auto bg-white p-3 sm:p-4 rounded-3xl shadow-2xl border border-slate-200 text-slate-900 flex flex-col sm:flex-row items-center gap-3"
           >
             <div className="flex-1 w-full relative">
+              <label htmlFor="hero-search-input" className="sr-only">
+                매물 검색어
+              </label>
               <MapPin className="w-5 h-5 text-sky-600 absolute left-4 top-3.5" />
               <input
+                id="hero-search-input"
                 type="text"
                 value={heroSearch}
                 onChange={(e) => setHeroSearch(e.target.value)}
                 placeholder="지역명, 상가, 아파트명 검색 (예: 삼산동 상가, C1415)"
-                className="w-full pl-12 pr-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 text-sm font-semibold"
+                className="w-full pl-12 pr-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500 text-sm font-semibold"
               />
             </div>
             <button
@@ -296,10 +303,13 @@ export default function HomeClient({
           <div className="lg:col-span-5 flex flex-col items-center text-center space-y-4">
             <div className="relative w-44 h-44 sm:w-56 sm:h-56 rounded-full bg-gradient-to-tr from-sky-500 via-sky-600 to-amber-400 p-1.5 shadow-xl shrink-0">
               <div className="w-full h-full rounded-full bg-slate-100 overflow-hidden relative border-2 border-white">
-                <img
+                <Image
                   src="/profile.png"
                   alt="이룬다부동산중개 장혜경 대표 공인중개사 프로필 사진"
-                  className="w-full h-full object-cover object-top hover:scale-105 transition-transform duration-500"
+                  fill
+                  sizes="(max-width: 640px) 176px, 224px"
+                  className="object-cover object-top hover:scale-105 transition-transform duration-500"
+                  priority
                 />
               </div>
               <div className="absolute bottom-0 right-1 bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 p-2.5 rounded-full shadow-lg font-bold">
@@ -373,6 +383,7 @@ export default function HomeClient({
           </div>
           <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto shrink-0">
             <button
+              type="button"
               onClick={() => handleOpenPropertyInquiry()}
               className="px-6 py-3.5 bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white font-extrabold rounded-2xl shadow-md text-xs sm:text-sm flex items-center justify-center gap-2 transition-all hover:scale-105 whitespace-nowrap"
             >
@@ -413,9 +424,11 @@ export default function HomeClient({
             {['전체', '상가/점포', '아파트/오피스텔', '주택', '토지'].map((type) => (
               <button
                 key={type}
+                type="button"
                 onClick={() => handleTypeSelect(type)}
+                aria-pressed={selectedType === type}
                 className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${
-                  selectedType === type ? 'bg-white text-sky-700 shadow-md' : 'text-slate-600 hover:text-slate-900'
+                  selectedType === type ? 'bg-white text-sky-700 shadow-md' : 'text-slate-700 hover:text-slate-900'
                 }`}
               >
                 {type}
@@ -479,12 +492,14 @@ export default function HomeClient({
                     {item.pyeong_price && (
                       <div className="flex justify-between text-slate-600 font-semibold">
                         <span>평당 가격:</span>
-                        <span>{item.pyeong_price} 만원/평</span>
+                        <span>{Number(item.pyeong_price).toLocaleString()} 만원/평</span>
                       </div>
                     )}
                     {item.area && (
                       <div className="flex justify-between text-slate-600 font-semibold">
-                        <span>전용 면적:</span>
+                        <span>
+                          {item.exclusive_area ? '전용 면적:' : item.contract_area ? '계약 면적:' : '대지 면적:'}
+                        </span>
                         <span>
                           {item.area} ㎡ ({Math.round(Number(item.area) * 0.3025)}평)
                         </span>
@@ -495,6 +510,7 @@ export default function HomeClient({
 
                 <div className="px-6 pb-6 pt-2 border-t border-slate-100 flex gap-2">
                   <button
+                    type="button"
                     onClick={() => setSelectedPropertyForDetail(item)}
                     className="px-3.5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 shrink-0"
                     title="법정 명시사항 및 상세설명 보기"
@@ -503,6 +519,7 @@ export default function HomeClient({
                     상세정보
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleOpenPropertyInquiry(item)}
                     className="flex-1 py-3 bg-gradient-to-r from-sky-600 to-sky-700 hover:from-sky-700 hover:to-sky-800 text-white rounded-xl font-extrabold text-xs shadow-md shadow-sky-600/20 transition-all flex items-center justify-center gap-2"
                   >
